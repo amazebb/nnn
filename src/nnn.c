@@ -8173,7 +8173,8 @@ static void *du_worker_loop(void *p_data)
 
 		ullong_t tfiles = 0;
 		blkcnt_t tblocks = 0;
-		du_walk_dir(task.path, task.group, task.count_root, &tfiles, &tblocks);
+		if (!g_state.interrupt) /* Aborted: drain the queue without touching the disk */
+			du_walk_dir(task.path, task.group, task.count_root, &tfiles, &tblocks);
 		free(task.path);
 
 		/* Aggregate into the shared group and finalize when done */
@@ -8230,8 +8231,7 @@ static void dirwalk(char *path, int entnum, bool mountpoint, bool no_aggregate)
 	}
 
 	if (first_call) {
-		tolastln();
-		addstr("[^C aborts]\n");
+		printmsg("^C aborts");
 		refresh();
 		first_call = FALSE;
 	}
