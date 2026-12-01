@@ -44,6 +44,7 @@ Behavior is documented in `nnn.1` (CHANGES) and `src/nnn.c`; only the non-obviou
 - Built-in preview pane (`P`) needs `PREVIEW_FITS` (width ≥ `MIN_PREVIEW_COLS`, so 85 columns); `redraw()` and `preview_pane()` share it, and `P` says so when too narrow.
 - du (`D`, du mode): `^C` sets `g_state.interrupt`; `readdir` loops, `dirwalk()` and `du_worker_loop()` all check it, so queued tasks drain without disk access. The `^C aborts` hint goes through `printmsg()` (pill).
 - zoxide: plugin `bb-z` (`;z`, bound in `n3`); the chosen dir is recorded with `zoxide add` and sent as `0c<dir>` to `NNN_PIPE`.
+- Icon colors in `icons.h` must be ≤ 226: the pair is `C_SIZ + 1 + color` (= `19 + color`) and pair 246 is `C_GIT`, so 227+ lands on a git pill pair (red background on the glyph).
 
 ## Commits
 

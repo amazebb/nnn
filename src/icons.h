@@ -147,7 +147,7 @@
 	COLOR_X(COLOR_JAVASCRIPT,    47)  /* SpringGreen2 */ \
 	COLOR_X(COLOR_REACT,         39)  /* DeepSkyBlue1 */ \
 	COLOR_X(COLOR_CSS,          199)  /* DeepPink1 */ \
-	COLOR_X(COLOR_PYTHON,       227)  /* LightGoldenrod1 */ \
+	COLOR_X(COLOR_PYTHON,        25)  /* DodgerBlue3 */ \
 	COLOR_X(COLOR_LUA,           19)  /* Blue3 */ \
 	COLOR_X(COLOR_DOCUMENT,      15)  /* White */ \
 	COLOR_X(COLOR_FSHARP,        31)  /* DeepSkyBlue3 */ \
