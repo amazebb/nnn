@@ -5970,6 +5970,9 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		/* Time and size colors fall back to the details color */
 		int tattrs = (!g_state.oldcolor && fcolors[C_TIM]) ? (int)COLOR_PAIR(C_TIM) | dim : attrs;
 		int sattrs = (!g_state.oldcolor && fcolors[C_SIZ]) ? (int)COLOR_PAIR(C_SIZ) | dim : attrs;
+		/* A directory's own size (st_size) says little: dim it; D and du-sort totals stay normal */
+		if (type == S_IFDIR && !cfg.blkorder && !ent->dusz)
+			sattrs |= A_DIM;
 
 		/* Print details */
 		if (tattrs)
