@@ -6742,7 +6742,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			for (int i = 0; i < nfooter; i++)
 				fw_pill(win, fkey[i], flabel[i], dialog && i == 0);
 		} else
-			fw_pill(win, "?", "", FALSE);
+			fw_pill(win, "?", "Help", FALSE);
 
 		wrefresh(win);
 
