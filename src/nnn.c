@@ -197,6 +197,7 @@
 #define RFILTER         '\\'
 #define CASE            ':'
 #define MSGWAIT         '$'
+#define MSGDONE         (KEY_MAX + 1) /* A display toggle's message timed out: redraw, keep the entries */
 #define SELECT          ' '
 #define PROMPT          ">>> "
 #undef NEWLINE
@@ -409,6 +410,7 @@ typedef struct {
 	uint_t todaytime  : 1;  /* Print weekday and time for entries modified today (-Z) */
 	uint_t useeditor  : 1;  /* Use VISUAL to open text files */
 	uint_t nodirsize  : 1;  /* Hide directory sizes in detail mode */
+	uint_t nosize     : 1;  /* With nodirsize: hide file sizes too (I cycles all, files only, none) */
 	uint_t noperms    : 1;  /* Hide octal permissions in detail mode */
 	uint_t fuzzy      : 1;  /* Use fuzzy filters */
 	uint_t regex      : 1;  /* Use regex filters */
@@ -4187,9 +4189,14 @@ static inline int handle_event(void)
  * Also modifies the run and env pointers (used on SEL_{RUN,RUNARG}).
  * The next keyboard input can be simulated by presel.
  */
+static bool noticeredraw; /* The pending message belongs to a display toggle (I M y Y) */
+
 static int nextsel(int presel)
 {
 	wint_t c = presel;
+	bool redrawonly = noticeredraw;
+
+	noticeredraw = FALSE;
 	int i = 0;
 	bool escaped = FALSE;
 
@@ -4231,7 +4238,7 @@ try_quit:
 		}
 
 		if (i == ERR && presel == MSGWAIT)
-			c = (cfg.filtermode || filterset()) ? FILTER : CONTROL('L');
+			c = redrawonly ? MSGDONE : ((cfg.filtermode || filterset()) ? FILTER : CONTROL('L'));
 		else if (c == FILTER || c == CONTROL('L'))
 			/* Clear previous filter when manually starting */
 			clearfilter();
@@ -5936,7 +5943,9 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		int type = ent->mode & S_IFMT;
 		const char *sz;
 
-		if (type == S_IFDIR && cfg.nodirsize && !cfg.blkorder && !ent->dusz)
+		if (type == S_IFDIR && cfg.nodirsize)
+			sz = "";
+		else if (type == S_IFREG && cfg.nosize)
 			sz = "";
 		else if (type == S_IFREG || type == S_IFDIR)
 			sz = coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift
@@ -7500,7 +7509,7 @@ static void show_help(const char *path)
 	"0\n"
 	"1DISPLAY\n"
 		  "ci  Toggle git status%07M  Toggle permissions\n"
-		  "cy  Cycle time format%07I  Toggle dir sizes\n"
+		  "cy  Cycle time format%07I  Cycle sizes\n"
 		  "cY  Toggle time of day\n"
 	"0\n"
 	"1FILES\n"
@@ -8728,8 +8737,8 @@ static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inl
 
 	redraw(path);
 	statusbar(path);
-	if (!cfg.showdetail)
-		printmsg(coolsize(total)); /* The size column is not visible */
+	if (!cfg.showdetail || cfg.nodirsize)
+		printmsg(coolsize(total)); /* The size column is not visible or hides directories */
 }
 
 static void populate(char *path, char *lastname)
@@ -10827,6 +10836,7 @@ nochange:
 		case SEL_NOPERMS: // fallthrough
 		case SEL_TIMEFMT: // fallthrough
 		case SEL_NOCLOCK: // fallthrough
+		case SEL_MSGDONE: // fallthrough
 		case SEL_NODIRSIZE: // fallthrough
 		case SEL_PREVIEW: // fallthrough
 		case SEL_SORT:
@@ -10861,6 +10871,7 @@ nochange:
 			case SEL_NOPERMS:
 				cfg.noperms ^= 1;
 				gitstat_notice = cfg.noperms ? "perms off" : "perms on";
+				noticeredraw = TRUE;
 				continue;
 			case SEL_TIMEFMT:
 				/* ISO -> eza -> US -> eza + today -> ISO */
@@ -10881,14 +10892,28 @@ nochange:
 					cfg.todaytime = 0;
 					gitstat_notice = "time: ISO";
 				}
+				noticeredraw = TRUE;
+				continue;
+			case SEL_MSGDONE:
 				continue;
 			case SEL_NOCLOCK:
 				cfg.noclock ^= 1;
 				gitstat_notice = cfg.noclock ? "time of day off" : "time of day on";
+				noticeredraw = TRUE;
 				continue;
 			case SEL_NODIRSIZE:
-				cfg.nodirsize ^= 1;
-				gitstat_notice = cfg.nodirsize ? "dir sizes off" : "dir sizes on";
+				/* dirs + files -> files only -> none -> dirs + files */
+				if (!cfg.nodirsize) {
+					cfg.nodirsize = 1;
+					gitstat_notice = "sizes: files only";
+				} else if (!cfg.nosize) {
+					cfg.nosize = 1;
+					gitstat_notice = "sizes: off";
+				} else {
+					cfg.nodirsize = cfg.nosize = 0;
+					gitstat_notice = "sizes: dirs + files";
+				}
+				noticeredraw = TRUE;
 				continue;
 			case SEL_PREVIEW:
 				cfg.preview ^= 1;

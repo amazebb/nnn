@@ -143,7 +143,7 @@ ____ + ________________________________________________________________
  y   | Cycle the detail time format: ISO, eza, US, eza with weekday for
      | files modified today
  Y   | Toggle the time of day (HH:MM) in the time column
- I   | Toggle directory sizes in detail mode
+ I   | Cycle sizes in detail mode: directories + files, files only, none
 ____ + ________________________________________________________________
 .Ed
 .Ss Files
@@ -215,7 +215,7 @@ brings its window to the front. The first use may ask for Automation permission
 to control System Events.
 .Pp
 \fBD\fR calculates the disk usage of the selected directories in the listing, or of the hovered one,
-and shows it in the size column, also with \fB-I\fR. Without the detail view the total is shown in
+and shows it in the size column. Without the detail view, or when \fBI\fR hides directory sizes, the total is shown in
 a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts (the hint is a message pill, and queued directories are dropped at once). The sizes stay
 until the directory is reloaded. To make room for the marker that
 tells these sizes apart, the per-entry disk usage counter is one bit smaller than upstream's: it holds up to
@@ -284,7 +284,8 @@ supports the following options:
 .Pp
 .Fl I
         hide directory sizes in detail mode (files still show size;
-        disk-usage sort still shows directory totals). Toggle with \fBI\fR.
+        disk-usage totals from \fBD\fR show as a message). \fBI\fR cycles directories +
+        files, files only (this option), and no sizes.
 .Pp
 .Fl J
         disable auto-advance on selection

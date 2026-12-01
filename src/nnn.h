@@ -91,6 +91,7 @@ enum action {
 	SEL_ARCHIVE,
 	SEL_SORT,
 	SEL_REDRAW,
+	SEL_MSGDONE,
 	SEL_SEL,
 	SEL_SELMUL,
 	SEL_SELALL,
@@ -222,7 +223,7 @@ static struct key bindings[] = {
 	{ 'y',            SEL_TIMEFMT },
 	/* Toggle the time of day (HH:MM) in the timestamp column */
 	{ 'Y',            SEL_NOCLOCK },
-	/* Toggle directory sizes in detail mode */
+	/* Cycle sizes in detail mode: dirs + files, files only, none */
 	{ 'I',            SEL_NODIRSIZE },
 	/* File details */
 	{ 'f',            SEL_STATS },
@@ -236,6 +237,8 @@ static struct key bindings[] = {
 	{ CONTROL('T'),   SEL_SORT },
 	/* Redraw window */
 	{ CONTROL('L'),   SEL_REDRAW },
+	/* Internal: a display toggle's message timed out; redraw without reloading the directory */
+	{ KEY_MAX + 1,    SEL_MSGDONE },
 	/* Select current file path */
 	{ ' ',            SEL_SEL },
 	{ '+',            SEL_SEL },
