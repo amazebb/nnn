@@ -7556,7 +7556,7 @@ static void show_help(const char *path)
 	if (selpath)
 		fprintf(f, "SELECTION FILE: %s\n", selpath);
 
-	fprintf(f, "\nv%s\n%s\n", VERSION, GENERAL_INFO);
+	fprintf(f, "\nv%s\n", VERSION);
 	fclose(f); // also closes fd
 
 	/* less would show the temp file path in its prompt; give it a plain one instead */
