@@ -8,7 +8,14 @@ set -eu
 src=$(cd "$(dirname "$0")" && pwd)/plugins
 dest=${1:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/plugins}
 
+# Required first (dotfiles nnn or our plugins call by name): .nmv batch rename, .pluglist and README.md for
+# the ; Tab list, .nnn-plugin-helper for fzcd and fzopen. Dropped as optional: .cbcp and .ntfy (only with -x),
+# .npreview (nnn has a built-in previewer) and .iconlookup (only with NNN_ICONLOOKUP, which we leave off).
 keep='
+.nmv
+.pluglist
+README.md
+.nnn-plugin-helper
 preview-tui
 ghostty/preview-ghostty-close.applescript
 ghostty/preview-ghostty-run.sh
@@ -17,14 +24,6 @@ fzplug
 autojump
 bb-z
 bb-rex
-.cbcp
-.nmv
-.ntfy
-.npreview
-.pluglist
-.iconlookup
-.nnn-plugin-helper
-README.md
 getplugs
 fzcd
 fzopen
