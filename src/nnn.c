@@ -6265,7 +6265,7 @@ static bool handle_cur_move(enum action sel)
 		g_state.move = 1;
 		redraw(g_ctx[cfg.curctx].c_path);
 		statusbar(g_ctx[cfg.curctx].c_path);
-		refresh();
+		wnoutrefresh(stdscr); /* Queued: drawn with the next popup in one update, no flash between */
 	}
 
 	return ret;
@@ -6780,6 +6780,8 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	}
 
 	delwin(win);
+	if (perfile && action && (*action == SEL_NEXT || *action == SEL_PREV))
+		return TRUE; /* The next popup repaints everything at once */
 	/* Force stdscr back onto the terminal so a later endwin/refresh
 	 * (e.g. spawning the editor) does not restore this popup. */
 	redrawwin(stdscr);
