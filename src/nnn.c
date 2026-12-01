@@ -7425,12 +7425,6 @@ static void add_bookmark(char *path, char *newpath, int *presel)
 static void show_help(const char *path)
 {
 	static const char helpstr[] = {
-	"2|V\\_\n"
-	"2/. \\\\\n"
-	"1(;^; ||\n"
-	"3/___3\n"
-	"2(___n))\n"
-	"0\n"
 	"1NAVIGATION\n"
 	       "9Up k  Prev%14PgUp ^U  Page up\n"
 	       "9Dn j  Next%14PgDn ^D  Page down\n"
