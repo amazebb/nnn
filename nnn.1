@@ -843,11 +843,17 @@ _______________ + ________________________________ + _________________
 _______________ + ________________________________ + _________________
 .Ed
 .Pp
-Plugins: \fBbb-z\fR (\fB;z\fR) jumps to a zoxide match (an empty prompt opens \fBzoxide query -i\fR,
-otherwise the words you type are the query), and \fBpreview-tui\fR has native splits in
-Ghostty and Rex, image previews with chafa or viu and an EXIF caption, and camera RAW previews.
-Both are in the \fBplugins\fR folder of the repository.
-.Pp
+Plugins added by the fork live in the \fBplugins\fR folder of the repository next to the upstream set;
+\fBinstall-plugins.sh\fR copies the ones in use to \fB~/.config/nnn/plugins\fR (\fB-c\fR empties the folder first):
+.br
+- \fBbb-z\fR (\fB;z\fR) jumps to a zoxide match; an empty prompt opens \fBzoxide query -i\fR, otherwise
+the words you type are the query
+.br
+- \fBbb-rex\fR (\fB;r\fR) lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
+\fB^N\fR creates (needs \fBrex\fR and \fBjq\fR)
+.br
+- \fBpreview-tui\fR has native splits in Ghostty and Rex, image previews with chafa or viu and an
+EXIF caption, and camera RAW previews
 .Sh UNITS
 The minimum file size unit is byte (B). The rest are K, M, G, T, P, E, Z, Y
 (powers of 1024), same as the default units in \fBls\fR.
