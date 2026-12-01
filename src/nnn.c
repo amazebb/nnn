@@ -5882,6 +5882,10 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 	char ind = '\0';
 	int attrs;
 
+	/* Git ignored (default, not NNN_GITIGNORE=mark): the whole line is dim italic, never bold */
+	bool ign = ent->flags & FILE_IGNORED;
+	int dim = ign ? (A_DIM | A_ITALIC) : 0;
+
 	if (cfg.showdetail) {
 		int type = ent->mode & S_IFMT;
 		const char *sz;
@@ -5907,9 +5911,10 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addch(' ');
 		attrs = g_state.oldcolor ? (resetdircolor(ent->flags), A_DIM)
 					 : (fcolors[C_MIS] ? COLOR_PAIR(C_MIS) : 0);
+		attrs |= dim;
 		/* Time and size colors fall back to the details color */
-		int tattrs = (!g_state.oldcolor && fcolors[C_TIM]) ? (int)COLOR_PAIR(C_TIM) : attrs;
-		int sattrs = (!g_state.oldcolor && fcolors[C_SIZ]) ? (int)COLOR_PAIR(C_SIZ) : attrs;
+		int tattrs = (!g_state.oldcolor && fcolors[C_TIM]) ? (int)COLOR_PAIR(C_TIM) | dim : attrs;
+		int sattrs = (!g_state.oldcolor && fcolors[C_SIZ]) ? (int)COLOR_PAIR(C_SIZ) | dim : attrs;
 
 		/* Print details */
 		if (tattrs)
@@ -5946,24 +5951,30 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 
 	if (g_state.showlines) {
 		ptrdiff_t rel_num = pdents_index - cur;
+		if (dim)
+			attron(dim);
 		printw(rel_num == 0 ? "%4td" : "%+4td", rel_num);
+		if (dim)
+			attroff(dim);
 	}
 
 	attrs = 0;
 
 	uchar_t color_pair = get_color_pair_name_ind(ent, &ind, &attrs);
 
-	/* Git ignored (default, not NNN_GITIGNORE=mark): dim italic in the entry's own color, never bold */
-	bool ign = (ent->flags & FILE_IGNORED) && !sel;
-
 	if (ign) {
 		attrs &= ~A_BOLD;
-		attrs |= A_DIM | A_ITALIC;
+		attrs |= sel ? A_ITALIC : dim; /* the cursor pill stays italic only */
 	}
 
-	if (git_statuses.show && (cfg.showdetail || cfg.normalgit))
+	if (git_statuses.show && (cfg.showdetail || cfg.normalgit)) {
+		if (dim)
+			attron(dim);
 		printw("%*s%s%s", (cfg.normalgit && !cfg.showdetail) ? 1 : 0, "",
 				ent->git_status[0], ent->git_status[1]);
+		if (dim)
+			attroff(dim);
+	}
 
 	addch((ent->flags & FILE_SELECTED) ? '+' | A_REVERSE : ' ');
 
