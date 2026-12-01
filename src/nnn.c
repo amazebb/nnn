@@ -6717,6 +6717,13 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 				done = TRUE;
 			}
 			break;
+		case KEY_DOWN:
+			if (!(perfile && action && line_count <= max_lines)) {
+				if (scroll_offset + max_lines < line_count)
+					scroll_offset++;
+				break;
+			} /* Nothing to scroll: Down picks the next file */
+			// fallthrough
 		case 'j':
 		case 'n':
 			if (fw_yesno) {
@@ -6728,20 +6735,19 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 				done = TRUE;
 			}
 			break;
+		case KEY_UP:
+			if (!(perfile && action && line_count <= max_lines)) {
+				if (scroll_offset > 0)
+					scroll_offset--;
+				break;
+			} /* Nothing to scroll: Up picks the previous file */
+			// fallthrough
 		case 'k':
 		case 'p':
 			if (perfile && action) {
 				*action = SEL_PREV;
 				done = TRUE;
 			}
-			break;
-		case KEY_UP:
-			if (scroll_offset > 0)
-				scroll_offset--;
-			break;
-		case KEY_DOWN:
-			if (scroll_offset + max_lines < line_count)
-				scroll_offset++;
 			break;
 		case KEY_PPAGE:
 			scroll_offset = MAX(0, scroll_offset - max_lines);
