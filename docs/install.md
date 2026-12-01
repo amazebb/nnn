@@ -18,8 +18,8 @@ git clone -b amazebb https://github.com/amazebb/nnn.git
 cd nnn
 # build with Nerd Font support and install to ~/.local/bin
 make deploy
-# install the plugins, including the previews
-rsync -a plugins/ ~/.config/nnn/plugins/
+# install the plugins we use, including the previews
+./install-plugins.sh
 ```
 
 ## Requirements {#requirements}

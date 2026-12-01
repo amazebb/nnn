@@ -162,10 +162,10 @@ Rex fades unfocused panes, which mutes the image colors. Set Settings > Interfac
 
 ### Plugin updates
 
-Once the fork is in sync with upstream, just copy the plugins folder:
+Once the fork is in sync with upstream, copy the plugins we use (the list is in the script; it copies only and removes nothing):
 
 ```bash
-rsync -a plugins/ ~/.config/nnn/plugins/
+./install-plugins.sh
 ```
 
 `plugins/` keeps the full upstream set untouched. Our own plugins live in the same folder with a **`bb-`** prefix, so they never clash with upstream names or merges and are easy to find (`ls plugins/bb-*`, or type `bb-` in `;f` fzplug). A plugin is a self-contained `sh` script (`bb-z` is one). To reuse a script that already lives in `~/.local/share/scripts/bin`, make the plugin a thin wrapper instead of copying it, so there is one source of truth:
