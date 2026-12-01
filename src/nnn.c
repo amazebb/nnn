@@ -9337,6 +9337,20 @@ static void statusbar(char *path)
 				if (lnk) { /* Symlink target in place of the name */
 					if (cfg.fileinfo)
 						continue;
+					if (segs) { /* Target in an orange message pill */
+						char tgt[PATH_MAX + 4] = "-> ";
+
+						i = readlink(pent->name, tgt + 3, PATH_MAX - 1);
+						if (i > 0) {
+							tgt[i + 3] = '\0';
+							if (msgcolor)
+								attron(COLOR_PAIR(C_MSG));
+							pill_name(tgt);
+							if (msgcolor)
+								attroff(COLOR_PAIR(C_MSG));
+						}
+						continue;
+					}
 					i = readlink(pent->name, g_buf, PATH_MAX);
 					if (i > 1) {
 						int y;
