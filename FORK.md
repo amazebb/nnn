@@ -101,6 +101,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `i` | Display | Toggle the git status column on/off (same as the `-G` option; reloads the directory) |
 | `M` | Display | Toggle octal permissions in detail mode (same as `-m`) |
 | `y` | Display | Cycle the detail timestamp format: ISO, eza (`-y`), US (`-Y`), eza + today (`-Z`), back to ISO |
+| `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
 | `I` | Display | Toggle directory sizes in detail mode (same as the `-I` option) |
 | `C` / `Ctrl+B` | Files | Copy file name(s) / full path(s) of the selection, else the hovered entry, to the system clipboard, newline separated. `Ctrl+G` in any prompt (e.g. `n`) pastes the first copied entry. |
 | `;` then `Tab` | Files | List the plugin keys and their plugins in a popup, then return to the prompt (`?` still opens upstream's online plugin catalog) |
@@ -125,6 +126,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `-G` | Query git and show the status column |
 | `-y` `-Y` `-Z` | Compact eza, US, or eza-with-weekday timestamps (the last one wins) |
 | `-I` `-m` | Hide directory sizes, hide octal permissions |
+| `-k` | Hide the time of day (HH:MM) in the time column |
 | `NNN_PILL=0` | Turn off the rounded caps |
 | `NNN_STATUS` | Detail segments of the status line and their order (default `ftspon`) |
 | `NNN_GITBRANCH=0` | Hide the git branch segment after the path in the top line |

@@ -251,6 +251,8 @@
 /* Detail-mode timestamp widths (must match print_time / print_time_compact) */
 #define TIME_COLS_ISO     16 /* YYYY-MM-DD HH:MM */
 #define TIME_COLS_COMPACT 12 /* "DD MMM HH:MM" or "MMM DD HH:MM" */
+#define TIME_COLS_ISO_DAY     10 /* YYYY-MM-DD (no clock) */
+#define TIME_COLS_COMPACT_DAY 11 /* "DD MMM" or "DD MMM YYYY" (no clock) */
 /* Detail prefix besides timestamp: leading space + perms(5) + size(9) + trailing space */
 #define PERM_COLS         5  /* two spaces + 3 octal digits */
 #define DETAIL_COLS_REST  16
@@ -416,6 +418,7 @@ typedef struct {
 	uint_t waitedit   : 1;  /* For ops that can't be detached, used EDITOR */
 	uint_t rollover   : 1;  /* Roll over at edges */
 	uint_t normalgit  : 1;  /* Show git status in normal mode */
+	uint_t noclock    : 1;  /* Hide HH:MM in the timestamp column (-k) */
 } settings;
 
 /* Non-persistent program-internal states (alphabeical order) */
@@ -5645,6 +5648,14 @@ static bool istoday(const struct tm *t)
 	return (t->tm_year == now.tm_year && t->tm_yday == now.tm_yday);
 }
 
+/* Width of the timestamp column */
+static int time_cols(void)
+{
+	if (cfg.compacttime)
+		return cfg.noclock ? TIME_COLS_COMPACT_DAY : TIME_COLS_COMPACT;
+	return cfg.noclock ? TIME_COLS_ISO_DAY : TIME_COLS_ISO;
+}
+
 static void print_time_compact(const struct tm *t)
 {
 	static const char mon[][4] = {
@@ -5662,23 +5673,37 @@ static void print_time_compact(const struct tm *t)
 	thisyear = (t->tm_year == now.tm_year);
 
 	if (cfg.todaytime && thisyear && t->tm_yday == now.tm_yday) {
-		printw("%s    %02d:%02d", wday[t->tm_wday], t->tm_hour, t->tm_min);
+		if (cfg.noclock)
+			printw("%-*s", TIME_COLS_COMPACT_DAY, wday[t->tm_wday]);
+		else
+			printw("%s    %02d:%02d", wday[t->tm_wday], t->tm_hour, t->tm_min);
 		return;
 	}
 
+	/* Without the clock the year keeps one space and this year's entries pad to the column */
+	const char *yfmt = cfg.noclock ? " %4d" : "  %4d";
+
 	if (cfg.ustime) {
-		if (thisyear)
-			printw("%s %2d %02d:%02d", mon[t->tm_mon], t->tm_mday,
-			       t->tm_hour, t->tm_min);
+		if (thisyear) {
+			if (cfg.noclock)
+				printw("%s %2d     ", mon[t->tm_mon], t->tm_mday);
+			else
+				printw("%s %2d %02d:%02d", mon[t->tm_mon], t->tm_mday,
+				       t->tm_hour, t->tm_min);
+		} else {
+			printw("%s %2d", mon[t->tm_mon], t->tm_mday);
+			printw(yfmt, t->tm_year + 1900);
+		}
+	} else if (thisyear) {
+		if (cfg.noclock)
+			printw("%2d %s     ", t->tm_mday, mon[t->tm_mon]);
 		else
-			printw("%s %2d  %4d", mon[t->tm_mon], t->tm_mday,
-			       t->tm_year + 1900);
-	} else if (thisyear)
-		printw("%2d %s %02d:%02d", t->tm_mday, mon[t->tm_mon],
-		       t->tm_hour, t->tm_min);
-	else
-		printw("%2d %s  %4d", t->tm_mday, mon[t->tm_mon],
-		       t->tm_year + 1900);
+			printw("%2d %s %02d:%02d", t->tm_mday, mon[t->tm_mon],
+			       t->tm_hour, t->tm_min);
+	} else {
+		printw("%2d %s", t->tm_mday, mon[t->tm_mon]);
+		printw(yfmt, t->tm_year + 1900);
+	}
 }
 
 /* Entries 5 minutes young get highlighted (not in -Z mode, where the weekday stands out) */
@@ -5709,6 +5734,8 @@ static void print_time(const time_t *timep, const uchar_t flags, bool inpill)
 
 	if (cfg.compacttime)
 		print_time_compact(&t);
+	else if (cfg.noclock)
+		printw("%s-%02d-%02d", xitoa(t.tm_year + 1900), t.tm_mon + 1, t.tm_mday);
 	else
 		printw("%s-%02d-%02d %02d:%02d",
 			xitoa(t.tm_year + 1900), t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
@@ -7474,6 +7501,7 @@ static void show_help(const char *path)
 	"1DISPLAY\n"
 		  "ci  Toggle git status%07M  Toggle permissions\n"
 		  "cy  Cycle time format%07I  Toggle dir sizes\n"
+		  "cY  Toggle time of day\n"
 	"0\n"
 	"1FILES\n"
 	       "9o ^O  Open with%15n  New/link (^g pastes)\n"
@@ -9315,7 +9343,7 @@ static void statusbar(char *path)
 				txt = g_buf;
 				break;
 			case 't':
-				w = cfg.compacttime ? TIME_COLS_COMPACT : TIME_COLS_ISO;
+				w = time_cols();
 				break;
 			case 'p':
 				txt = get_lsperms(pent->mode);
@@ -9713,7 +9741,7 @@ static int adjust_cols(int n)
 #ifdef ICONS_ENABLED
 	n -= (g_state.oldcolor ? 0 : ICON_SIZE + ICON_PADDING_LEFT_LEN + ICON_PADDING_RIGHT_LEN);
 #endif
-	int detailcols = (cfg.compacttime ? TIME_COLS_COMPACT : TIME_COLS_ISO)
+	int detailcols = time_cols()
 			 + DETAIL_COLS_REST - (cfg.noperms ? PERM_COLS : 0);
 	int need = detailcols + (git_statuses.show ? 6 : 4);
 
@@ -10798,6 +10826,7 @@ nochange:
 		case SEL_GITSTATUS: // fallthrough
 		case SEL_NOPERMS: // fallthrough
 		case SEL_TIMEFMT: // fallthrough
+		case SEL_NOCLOCK: // fallthrough
 		case SEL_NODIRSIZE: // fallthrough
 		case SEL_PREVIEW: // fallthrough
 		case SEL_SORT:
@@ -10852,6 +10881,10 @@ nochange:
 					cfg.todaytime = 0;
 					gitstat_notice = "time: ISO";
 				}
+				continue;
+			case SEL_NOCLOCK:
+				cfg.noclock ^= 1;
+				gitstat_notice = cfg.noclock ? "time of day off" : "time of day on";
 				continue;
 			case SEL_NODIRSIZE:
 				cfg.nodirsize ^= 1;
@@ -11909,6 +11942,7 @@ static void usage(void)
 		" -i      show current file info\n"
 		" -I      no directory sizes in detail\n"
 		" -J      no auto-advance on selection\n"
+		" -k      hide the time of day (HH:MM) in timestamps\n"
 		" -K      detect key collision and exit\n"
 		" -l val  set scroll lines\n"
 		" -m      no permissions in detail\n"
@@ -12108,7 +12142,7 @@ static int parse_opts(int argc, char *argv[], struct optstate *st)
 	optind = 0; /* Full re-initialization (glibc, musl) */
 #endif
 
-	while ((opt = getopt(argc, argv, "aAb:BcCdDeEfF:gGHiIJKl:mnNop:P:QrRs:St:T:uUVxyYzZ0h")) != -1) {
+	while ((opt = getopt(argc, argv, "aAb:BcCdDeEfF:gGHiIJkKl:mnNop:P:QrRs:St:T:uUVxyYzZ0h")) != -1) {
 		switch (opt) {
 #ifndef NOFIFO
 		case 'a':
@@ -12173,6 +12207,9 @@ static int parse_opts(int argc, char *argv[], struct optstate *st)
 			break;
 		case 'J':
 			g_state.stayonsel = 1;
+			break;
+		case 'k':
+			cfg.noclock = 1;
 			break;
 		case 'K':
 			check_key_collision();

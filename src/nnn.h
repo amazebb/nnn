@@ -84,6 +84,7 @@ enum action {
 	SEL_GITSTATUS,
 	SEL_NOPERMS,
 	SEL_TIMEFMT,
+	SEL_NOCLOCK,
 	SEL_NODIRSIZE,
 	SEL_STATS,
 	SEL_CHMODX,
@@ -219,6 +220,8 @@ static struct key bindings[] = {
 	{ 'M',            SEL_NOPERMS },
 	/* Cycle timestamp format in detail mode: ISO, eza, US */
 	{ 'y',            SEL_TIMEFMT },
+	/* Toggle the time of day (HH:MM) in the timestamp column */
+	{ 'Y',            SEL_NOCLOCK },
 	/* Toggle directory sizes in detail mode */
 	{ 'I',            SEL_NODIRSIZE },
 	/* File details */

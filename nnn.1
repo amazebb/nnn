@@ -142,6 +142,7 @@ ____ + ________________________________________________________________
  M   | Toggle octal permissions in detail mode
  y   | Cycle the detail time format: ISO, eza, US, eza with weekday for
      | files modified today
+ Y   | Toggle the time of day (HH:MM) in the time column
  I   | Toggle directory sizes in detail mode
 ____ + ________________________________________________________________
 .Ed
@@ -352,6 +353,10 @@ supports the following options:
         show notifications on selection cp, mv, rm completion (requires the \fB.ntfy\fR plugin)
         copy path to system clipboard on selection (requires the \fB.cbcp\fR plugin)
         show xterm title (if non-picker mode)
+.Pp
+.Fl k
+        hide the time of day (HH:MM) in the time column; \fBY\fR toggles it.
+        Columns shrink to 10 (ISO) or 11 (compact styles).
 .Pp
 .Fl y
         compact timestamps in the eza default style (fixed 12 columns):
@@ -721,7 +726,11 @@ screen the ones that do not fit are dropped from the right
 .br
 - timestamps can be compact, \fB-y\fR, \fB-Y\fR, \fB-Z\fR, and key
 .Ic y
-toggles the options
+cycles them
+.br
+- the time of day can be hidden, \fB-k\fR, and key
+.Ic Y
+toggles it
 .br
 - the time and size columns have their own colors, \fBNNN_FCOLORS\fR
 .br
@@ -817,7 +826,7 @@ _______________ + ________________________________ + _________________
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Built-in column, branch segment  | \fBGIT STATUS\fR
  Timestamps     | Compact styles, young entries    | \fBAPPEARANCE\fR
- Detail view    | Keys i M y I; returns on widen   | \fBKEYBINDS\fR
+ Detail view    | Keys i M y Y I; returns on widen | \fBKEYBINDS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR

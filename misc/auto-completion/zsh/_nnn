@@ -46,6 +46,7 @@ args=(
     '(-U)-U[show user and group]'
     '(-V)-V[show program version and exit]'
     '(-x)-x[notis, sel to system clipboard, xterm title]'
+    '(-k)-k[hide the time of day in timestamps]'
     '(-y)-y[compact eza-style timestamps]'
     '(-Y)-Y[compact US timestamps (MMM DD)]'
     '(-z)-z[in order fuzzy filters]'
