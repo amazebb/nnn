@@ -215,7 +215,7 @@ to control System Events.
 .Pp
 \fBD\fR calculates the disk usage of the selected directories in the listing, or of the hovered one,
 and shows it in the size column, also with \fB-I\fR. Without the detail view the total is shown in
-a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts. The sizes stay
+a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts (the hint is a message pill, and queued directories are dropped at once). The sizes stay
 until the directory is reloaded. To make room for the marker that
 tells these sizes apart, the per-entry disk usage counter is one bit smaller than upstream's: it holds up to
 256 TiB (in 512 byte blocks) instead of 512 TiB.
@@ -761,7 +761,7 @@ Help, file stats (\fBf\fR) and confirmations open in rounded, titled popups that
 fit their content. Scroll indicators are nerd font carets (\fB^v<>\fR without nerd font
 support) and the key hints along the bottom are pills, the label first and then the key.
 Read-only popups show just a \fB?\fR pill; \fB?\fR toggles the full hints (Close, Next, Prev).
-Confirmations always show theirs.
+Confirmations always show theirs. In file stats \fBUp\fR and \fBDown\fR show the previous and next file.
 .Pp
 On macOS \fBf\fR uses GNU \fBstat\fR from Homebrew coreutils
 (\fB/opt/homebrew/opt/coreutils/libexec/gnubin/stat\fR) when it is installed, otherwise \fB/usr/bin/stat -x\fR.
