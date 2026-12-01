@@ -346,7 +346,8 @@ typedef struct entry {
 	mode_t mode; /* 4 bytes */
 	off_t size;  /* 8 bytes */
 	struct {
-		ullong_t blocks : 40; /* 5 bytes (enough for 512 TiB in 512B blocks allocated) */
+		ullong_t blocks : 39; /* enough for 256 TiB in 512B blocks allocated */
+		ullong_t dusz   : 1;  /* size holds a disk usage calculated by D */
 		ullong_t nlen   : 16; /* 2 bytes (length of file name) */
 		ullong_t flags  : 8;  /* 1 byte (flags specific to the file) */
 	};
@@ -5890,7 +5891,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		int type = ent->mode & S_IFMT;
 		const char *sz;
 
-		if (type == S_IFDIR && cfg.nodirsize && !cfg.blkorder)
+		if (type == S_IFDIR && cfg.nodirsize && !cfg.blkorder && !ent->dusz)
 			sz = "";
 		else if (type == S_IFREG || type == S_IFDIR)
 			sz = coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift
@@ -7468,6 +7469,7 @@ static void show_help(const char *path)
 	       "9v ^V  Move here%15E  Edit sel list\n"
 	       "9x ^X  Delete or trash%09S  Listed sel size\n"
 		  "cX  Delete (rm -rf)%07Esc  Send to FIFO\n"
+		  "cD  Dir disk usage\n"
 		  "cC  Copy name%15^B Copy path\n"
 		  "b;;  Quick Look (macOS)\n"
 	"0\n"
@@ -8297,6 +8299,32 @@ static bool prep_threads(void)
 	return TRUE;
 }
 
+/* Clear the hard link and dispatched dir bitmaps and get the worker threads ready */
+static bool du_setup(void)
+{
+	ullong_t **bmps[] = {&ihashbmp, &dir_dispatched_bmp};
+
+	for (size_t i = 0; i < ELEMENTS(bmps); ++i) {
+		if (!*bmps[i]) {
+			*bmps[i] = calloc(1, HASH_OCTETS << 3);
+			if (!*bmps[i])
+				return FALSE;
+		} else
+			memset(*bmps[i], 0, HASH_OCTETS << 3);
+	}
+
+	return prep_threads();
+}
+
+/* Block until the worker threads have finished every queued directory */
+static void du_wait(void)
+{
+	pthread_mutex_lock(&running_mutex);
+	while (du_tasks_pending)
+		pthread_cond_wait(&du_cond, &running_mutex);
+	pthread_mutex_unlock(&running_mutex);
+}
+
 /* Skip self and parent */
 static inline bool selforparent(const char *path)
 {
@@ -8333,21 +8361,7 @@ static int dentfill(char *path, struct entry **ppdents)
 		if (fstatat(fd, path, &sb_path, 0) == -1)
 			goto exit;
 
-		if (!ihashbmp) {
-			ihashbmp = calloc(1, HASH_OCTETS << 3);
-			if (!ihashbmp)
-				goto exit;
-		} else
-			memset(ihashbmp, 0, HASH_OCTETS << 3);
-
-		if (!dir_dispatched_bmp) {
-			dir_dispatched_bmp = calloc(1, HASH_OCTETS << 3);
-			if (!dir_dispatched_bmp)
-				goto exit;
-		} else
-			memset(dir_dispatched_bmp, 0, HASH_OCTETS << 3);
-
-		if (!prep_threads())
+		if (!du_setup())
 			goto exit;
 
 		attron_curctx();
@@ -8614,10 +8628,7 @@ static int dentfill(char *path, struct entry **ppdents)
 
 exit:
 	if (g_state.duinit && cfg.blkorder) {
-		pthread_mutex_lock(&running_mutex);
-		while (du_tasks_pending)
-			pthread_cond_wait(&du_cond, &running_mutex);
-		pthread_mutex_unlock(&running_mutex);
+		du_wait();
 
 		attroff_curctx();
 		for (int i = 0; i < num_du_threads; ++i) {
@@ -8631,6 +8642,48 @@ exit:
 		errexit();
 
 	return ndents;
+}
+
+/* D: disk usage of the selected directories in the listing, else of the hovered one, shown in the size column */
+static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inlined into the main loop it costs 800 bytes more */
+{
+	char buf[PATH_MAX];
+	bool anysel = FALSE;
+	off_t total = 0;
+
+	for (int r = 0; r < ndents; ++r)
+		anysel |= (pdents[r].flags & FILE_SELECTED) != 0;
+
+	if (!ndents || !du_setup())
+		return;
+
+	first_call = TRUE;
+	for (int r = 0; r < ndents && !g_state.interrupt; ++r)
+		if (IS_DIR_OR_DIRLNK(&pdents[r]) && (anysel ? (pdents[r].flags & FILE_SELECTED) : r == cur)) {
+			mkpath(path, pdents[r].name, buf);
+			dirwalk(buf, r, FALSE, TRUE);
+			pdents[r].dusz = 1;
+		}
+
+	du_wait();
+
+	if (g_state.interrupt) { /* Aborted: the sizes are partial */
+		g_state.interrupt = 0;
+		for (int r = 0; r < ndents; ++r)
+			pdents[r].dusz = 0;
+		return;
+	}
+
+	for (int r = 0; r < ndents; ++r)
+		if (pdents[r].dusz) {
+			pdents[r].size = (off_t)pdents[r].blocks << blk_shift;
+			total += pdents[r].size;
+		}
+
+	redraw(path);
+	statusbar(path);
+	if (!cfg.showdetail)
+		printmsg(coolsize(total)); /* The size column is not visible */
 }
 
 static void populate(char *path, char *lastname)
@@ -11387,6 +11440,9 @@ nochange:
 			goto begin;
 		case SEL_SELSIZE:
 			showselsize(path);
+			goto nochange;
+		case SEL_DUSEL:
+			dusel(path);
 			goto nochange;
 		case SEL_SHELL: // fallthrough
 		case SEL_LAUNCH: // fallthrough

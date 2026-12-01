@@ -179,6 +179,7 @@ _________ + ____________________________________________________________
  >        | Export the file list of the directory to a file
  Esc      | Send the hovered path to NNN_FIFO; a second Esc quits
  ;;       | macOS Quick Look of the hovered file
+ D        | Disk usage of the selected directories, else the hovered one
 _________ + ____________________________________________________________
 .Ed
 .Pp
@@ -211,6 +212,13 @@ _______ + ___________________________________________
 On macOS, \fB;;\fR (the plugin key twice) opens the hovered file in Quick Look (\fBqlmanage\~-p\fR) and
 brings its window to the front. The first use may ask for Automation permission
 to control System Events.
+.Pp
+\fBD\fR calculates the disk usage of the selected directories in the listing, or of the hovered one,
+and shows it in the size column, also with \fB-I\fR. Without the detail view the total is shown in
+a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts. The sizes stay
+until the directory is reloaded. To make room for the marker that
+tells these sizes apart, the per-entry disk usage counter is one bit smaller than upstream's: it holds up to
+256 TiB (in 512 byte blocks) instead of 512 TiB.
 .Pp
 At the plugin prompt (\fB;\fR), \fBTab\fR opens a floating window that lists each plugin key
 with its plugin, as in the \fBPLUGIN KEYS\fR block of the help screen, then returns to the prompt.
@@ -810,6 +818,7 @@ _______________ + ________________________________ + _________________
  Git            | Built-in column, branch segment  | \fBGIT STATUS\fR
  Timestamps     | Compact styles, young entries    | \fBAPPEARANCE\fR
  Detail view    | Keys i M y I; returns on widen   | \fBKEYBINDS\fR
+ Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR

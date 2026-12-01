@@ -112,6 +112,7 @@ enum action {
 	SEL_EDIT,
 	SEL_PLUGIN,
 	SEL_SELSIZE,
+	SEL_DUSEL,
 	SEL_SHELL,
 	SEL_LAUNCH,
 	SEL_PROMPT,
@@ -280,6 +281,8 @@ static struct key bindings[] = {
 	{ ';',            SEL_PLUGIN },
 	/* Show total size of listed selection */
 	{ 'S',            SEL_SELSIZE },
+	/* Disk usage of the selected or hovered directories */
+	{ 'D',            SEL_DUSEL },
 	/* Run command */
 	{ '!',            SEL_SHELL },
 	{ CONTROL(']'),   SEL_SHELL },
