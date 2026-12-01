@@ -46,6 +46,7 @@
 #endif
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <sys/statvfs.h>
 #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__) || defined(__DragonFly__)
 #include <sys/types.h>
@@ -545,6 +546,22 @@ static uchar_t youngstyle = YOUNG_REVERSE;
 #endif
 
 #define PILL_EXTRA 3 /* Columns a pill takes besides its text: two caps and the gap */
+
+/* Terminal.app before macOS 26 brightens coloured text on the default background, so the pill
+ * caps (glyphs) differ from the pill body (a background). Colour 256 is not "default" to it:
+ * pairs drawn on the default background use colour 255 instead, and setab sends 255 as 256. */
+#ifdef NERD
+static bool at256;
+static void at256_setup(void);
+#else
+#define at256 FALSE
+#define at256_setup() ((void)0)
+#endif
+
+static int pair_init(short pair, short fg, short bg)
+{
+	return init_pair(pair, fg, (bg < 0 && at256) ? 255 : bg);
+}
 
 /* Pill: cap, reversed text with no padding, cap, gap */
 static void pill_open(void)
@@ -2757,7 +2774,7 @@ static bool init_fcolors(void)
 		if (*++f_colors) {
 			fcolors[id] += xchartohex(*f_colors);
 			if (fcolors[id])
-				init_pair(id, fcolors[id], -1);
+				pair_init(id, fcolors[id], -1);
 		} else
 			return FALSE;
 		++f_colors;
@@ -2810,6 +2827,7 @@ static bool initcurses(void *oldmask)
 		uint_t *pcode;
 		bool ext = FALSE;
 
+		at256_setup();
 		start_color();
 		use_default_colors();
 
@@ -2869,13 +2887,13 @@ static bool initcurses(void *oldmask)
 			} else
 				*pcode = 4;
 
-			init_pair(i + 1, *pcode, -1);
+			pair_init(i + 1, *pcode, -1);
 		}
 	}
 #ifdef ICONS_ENABLED
 	if (!g_state.oldcolor) {
 		for (uint_t i = 0; i < ELEMENTS(init_colors); ++i)
-			init_pair(C_SIZ + 1 + init_colors[i], init_colors[i], -1);
+			pair_init(C_SIZ + 1 + init_colors[i], init_colors[i], -1);
 	}
 #endif
 
@@ -2884,7 +2902,7 @@ static bool initcurses(void *oldmask)
 		const char *env = getenv("NNN_MSGCOLOR");
 		int mc = (env && *env) ? atoi(env) : 208;
 
-		init_pair(C_MSG, (mc >= 0 && mc < COLOR_256) ? mc : 208, -1);
+		pair_init(C_MSG, (mc >= 0 && mc < COLOR_256) ? mc : 208, -1);
 		msgcolor = TRUE;
 	}
 
@@ -2905,8 +2923,8 @@ static bool initcurses(void *oldmask)
 		for (int k = 0; k < 2; ++k) {
 			int bg = bgs[k];
 
-			init_pair(C_GIT + (3 * k) + 1, white, bg);
-			init_pair(C_GIT + (3 * k) + 2, bg, -1);
+			pair_init(C_GIT + (3 * k) + 1, white, bg);
+			pair_init(C_GIT + (3 * k) + 2, bg, -1);
 		}
 		gitpairs = TRUE;
 	}
@@ -2927,8 +2945,8 @@ static bool initcurses(void *oldmask)
 			init_color(236, 1000, 1000, 1000);
 			white = 236;
 		}
-		init_pair(C_SSH, white, sshbg);
-		init_pair(C_SSH + 2, sshbg, -1);
+		pair_init(C_SSH, white, sshbg);
+		pair_init(C_SSH + 2, sshbg, -1);
 		sshpairs = TRUE;
 	}
 
@@ -9885,7 +9903,7 @@ static void redraw(char *path)
 		attroff(COLOR_PAIR(C_SSH));
 		/* seamless: purple on the path colour */
 		pair_content(cfg.curctx + 1, &cf, &cb);
-		init_pair(C_SSH + 1, sshbg, cf);
+		pair_init(C_SSH + 1, sshbg, cf);
 		attron(COLOR_PAIR(C_SSH + 1));
 		addstr(PILL_R);
 		attroff(COLOR_PAIR(C_SSH + 1));
@@ -9949,7 +9967,7 @@ static void redraw(char *path)
 		short cf, cb;
 
 		pair_content(cfg.curctx + 1, &cf, &cb);
-		init_pair(C_GIT + (3 * k), cf, gitrgb ? 233 + k : (k ? 160 : 28));
+		pair_init(C_GIT + (3 * k), cf, gitrgb ? 233 + k : (k ? 160 : 28));
 		attroff(COLOR_PAIR(cfg.curctx + 1));
 		attron(COLOR_PAIR(C_GIT + (3 * k)));
 		addstr(PILL_R); /* seamless: path colour on the segment colour */
@@ -12793,3 +12811,34 @@ int main(int argc, char *argv[])
 
 	return opt;
 }
+
+#ifdef NERD
+/* Keep last: term.h defines macros that clash with identifiers above */
+#include <term.h>
+
+/* Static string: ncurses frees the capability table as a whole, never the entries */
+static const char setab256[] = "\033[%?%p1%{255}%=%t48;5;256%e%p1%{8}%<%t4%p1%d%e%p1%{16}%<%t10%p1%{8}%-%d%e48;5;%p1%d%;m";
+
+static void at256_setup(void)
+{
+	const char *prog = getenv("LC_TERM_PROGRAM"), *os = getenv("LC_OS");
+	struct utsname un;
+	int major;
+
+	if (!prog || !os) { /* not forwarded over ssh: use the local terminal */
+		prog = getenv("TERM_PROGRAM");
+		if (uname(&un) < 0)
+			return;
+		os = un.sysname;
+		major = atoi(un.release);
+	} else
+		major = (strncmp(os, "Darwin ", 7) == 0) ? atoi(os + 7) : 99;
+
+	if (!prog || strcmp(prog, "Apple_Terminal") != 0 || strncmp(os, "Darwin", 6) != 0 || major > 24)
+		return;
+	if (cur_term && set_a_background && tigetnum("colors") >= 256) {
+		set_a_background = (char *)setab256;
+		at256 = TRUE;
+	}
+}
+#endif

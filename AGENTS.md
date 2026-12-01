@@ -45,6 +45,7 @@ Behavior is documented in `nnn.1` (CHANGES) and `src/nnn.c`; only the non-obviou
 - du (`D`, du mode): `^C` sets `g_state.interrupt`; `readdir` loops, `dirwalk()` and `du_worker_loop()` all check it, so queued tasks drain without disk access. The `^C aborts` hint goes through `printmsg()` (pill).
 - zoxide: plugin `bb-z` (`;z`, bound in `n3`); the chosen dir is recorded with `zoxide add` and sent as `0c<dir>` to `NNN_PIPE`.
 - Icon colors in `icons.h` must be ≤ 226: the pair is `C_SIZ + 1 + color` (= `19 + color`) and pair 246 is `C_GIT`, so 227+ lands on a git pill pair (red background on the glyph).
+- With `O_NERD`, Terminal.app on Darwin ≤ 24 brightens coloured text on the default background, so pill caps (glyphs) mismatch the body (background). `at256_setup()` (end of `nnn.c`, with `#include <term.h>`, which must stay last: its macros break the rest of the file) overrides `set_a_background` to send colour 255 as `\e[48;5;256m`; `pair_init()` maps bg `-1` to 255 there. Never call `init_pair` directly; colour 255 is reserved as a background. Detection: `LC_TERM_PROGRAM`/`LC_OS` (ssh) else `TERM_PROGRAM`/`uname`, same as zsh-prompt's `_AT256`.
 
 ## Commits
 
