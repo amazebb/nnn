@@ -751,7 +751,9 @@ Without pills (\fBNNN_PILL=0\fR) the plain \fB'f'ile/'d'ir\fR text is shown.
 .Sh FLOATING WINDOWS
 Help, file stats (\fBf\fR) and confirmations open in rounded, titled popups that
 fit their content. Scroll indicators are nerd font carets (\fB^v<>\fR without nerd font
-support) and the key hints along the bottom are pills with a bold key.
+support) and the key hints along the bottom are pills, the label first and then the key.
+Read-only popups show just a \fB?\fR pill; \fB?\fR toggles the full hints (Close, Next, Prev).
+Confirmations always show theirs.
 .Pp
 On macOS \fBf\fR uses GNU \fBstat\fR from Homebrew coreutils
 (\fB/opt/homebrew/opt/coreutils/libexec/gnubin/stat\fR) when it is installed, otherwise \fB/usr/bin/stat -x\fR.

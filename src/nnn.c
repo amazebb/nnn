@@ -6489,9 +6489,11 @@ static void fw_pill(WINDOW *win, const char *key, const char *label, bool def)
 	if (fw_caps())
 		waddstr(win, PILL_L);
 	wattron(win, A_REVERSE);
+	if (*label) {
+		waddstr(win, label);
+		waddch(win, ' ');
+	}
 	waddstr(win, key);
-	waddch(win, ' ');
-	waddstr(win, label);
 	wattroff(win, A_REVERSE);
 	if (fw_caps())
 		waddstr(win, PILL_R);
@@ -6593,6 +6595,8 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	int ret, x;
 	wint_t ch;
 	bool done = FALSE, entered = FALSE;
+	bool dialog = fw_confirm || fw_yesno;
+	bool hints = dialog; /* Read-only popups show just a ? pill until ? is pressed */
 
 	while (!done) {
 		werase(win);
@@ -6676,8 +6680,11 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 
 		/* Show help hint */
 		wmove(win, win_height - 1, 2); /* Aligned with the header */
-		for (int i = 0; i < nfooter; i++)
-			fw_pill(win, fkey[i], flabel[i], (fw_confirm || fw_yesno) && i == 0);
+		if (hints) {
+			for (int i = 0; i < nfooter; i++)
+				fw_pill(win, fkey[i], flabel[i], dialog && i == 0);
+		} else
+			fw_pill(win, "?", "", FALSE);
 
 		wrefresh(win);
 
@@ -6690,6 +6697,10 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 		case 'q':
 		case ESC:
 			done = TRUE;
+			break;
+		case '?':
+			if (!dialog)
+				hints = !hints;
 			break;
 		case '\n':
 		case '\r':
