@@ -7551,7 +7551,13 @@ static void show_help(const char *path)
 	fprintf(f, "\nv%s\n%s\n", VERSION, GENERAL_INFO);
 	fclose(f); // also closes fd
 
-	spawn(pager, g_tmpfpath, NULL, NULL, F_CLI | F_TTY);
+	/* less would show the temp file path in its prompt; give it a plain one instead */
+	const char *pbase = strrchr(pager, '/');
+
+	if (!strcmp(pbase ? pbase + 1 : pager, "less"))
+		spawn(pager, "-PHelp - q closes", g_tmpfpath, NULL, F_CLI | F_TTY);
+	else
+		spawn(pager, g_tmpfpath, NULL, NULL, F_CLI | F_TTY);
 	unlink(g_tmpfpath);
 }
 
