@@ -158,6 +158,8 @@ The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`
 
 When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
 
+`NNN_PREVIEWBG='#fffffe,#0e1118'` (light,dark) gives the preview its own background, which Rex does not fade. Use values one step off your theme: the exact theme color is still faded. The scheme is read when the preview opens. The gap between panes is global (Pane style).
+
 Rex fades unfocused panes, which mutes the image colors. Set Settings > Interface > Active Pane > **Fade inactive panes** to *surface* (not content) so the preview stays at full color. It is a global setting; Rex has no per-pane control.
 
 ### Plugin updates

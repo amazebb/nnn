@@ -120,6 +120,7 @@ ENVVARS=(
     "NNN_IMGVIEWER=${NNN_IMGVIEWER:-chafa}"                  # Ghostty/Rex image viewer: chafa (default) or viu
     "NNN_PREVIEWEXIF=${NNN_PREVIEWEXIF:-1}"                  # Ghostty/Rex: print an EXIF caption under images (0 disables)
     "NNN_PREVIEWVIDEO=${NNN_PREVIEWVIDEO:-}"                 # mpv backend used to preview video
+    "NNN_PREVIEWBG=${NNN_PREVIEWBG:-}"                       # Rex: preview background as light,dark (#rrggbb)
 )
 # Non-configurable environment variables
 NNN_PARENT=${NNN_FIFO#*.}
@@ -749,6 +750,24 @@ preview_fifo() {
     pkill -P "$$"
 }
 
+# Rex fades unfocused panes unless the program sets its own background. Ask for the
+# color scheme (reply: CSI ? 997 ; 1 n is dark, 2 is light) and apply the matching one.
+rex_background() {
+    local reply bg n=0
+    # A new block reports dark until Rex applies its theme; it answers OSC 11 only after that
+    while ! IFS= read -rs -t 1 -d '\' -p $'\e]11;?\e\\' reply </dev/tty 2>/dev/tty; do
+        n=$((n + 1))
+        [ "$n" -lt 2 ] || break
+    done
+    IFS= read -rs -t 1 -d n -p $'\e[?996n' reply </dev/tty 2>/dev/tty
+    case $reply in
+    *'997;1') bg=${NNN_PREVIEWBG#*,} ;;
+    *'997;2') bg=${NNN_PREVIEWBG%,*} ;;
+    *) return ;;
+    esac
+    printf '\e]11;%s\a' "$bg" >/dev/tty
+}
+
 if [ "$PREVIEW_MODE" -eq 1 ] 2>/dev/null; then
     if exists ueberzug && [ "$NNN_TERMINAL" != "kitty" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|ueberzug) ]]; then
         mkfifo "$FIFO_UEBERZUG"
@@ -769,6 +788,7 @@ if [ "$PREVIEW_MODE" -eq 1 ] 2>/dev/null; then
             n=$((n + 1))
         done
     fi
+    [ "$NNN_TERMINAL" = "rex" ] && [ -n "$NNN_PREVIEWBG" ] && rex_background
     preview_file "$PWD/$1"
     preview_fifo &
     WAITPID=$!
