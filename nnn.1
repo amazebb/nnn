@@ -733,6 +733,9 @@ cycles them
 .Ic Y
 toggles it
 .br
+- detail columns are one space apart; the size column is as wide as the longest size in the
+directory and goes away when it shows nothing
+.br
 - the time and size columns have their own colors, \fBNNN_FCOLORS\fR
 .br
 - a directory's own size (what the filesystem reports for the entry, not its contents) is dimmed;
@@ -830,6 +833,7 @@ _______________ + ________________________________ + _________________
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Built-in column, branch segment  | \fBGIT STATUS\fR
  Timestamps     | Compact styles, young entries    | \fBAPPEARANCE\fR
+ Columns        | One space apart, size col. fits  | \fBAPPEARANCE\fR
  Detail view    | Keys i M y Y I; returns on widen | \fBKEYBINDS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR

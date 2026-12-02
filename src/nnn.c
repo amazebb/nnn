@@ -255,8 +255,8 @@
 #define TIME_COLS_ISO_DAY     10 /* YYYY-MM-DD (no clock) */
 #define TIME_COLS_COMPACT_DAY 11 /* "DD MMM" or "DD MMM YYYY" (no clock) */
 /* Detail prefix besides timestamp: leading space + perms(5) + size(9) + trailing space */
-#define PERM_COLS         5  /* two spaces + 3 octal digits */
-#define DETAIL_COLS_REST  16
+#define COL_GAP           1  /* spaces between detail columns */
+#define PERM_COLS         3  /* octal digits */
 #define ARCHIVE_CMD_LEN 16
 #define BLK_SHIFT_512   9
 
@@ -5929,6 +5929,39 @@ static void quicklook(char *file)
 #endif
 }
 
+static int sizecols; /* Width of the size column, 0 when it shows nothing; set by redraw() */
+
+/* Text of the size column: the size, a file type indicator or nothing if hidden */
+static const char *detail_size(const struct entry *ent)
+{
+	static char ind[2];
+	mode_t type = ent->mode & S_IFMT;
+
+	if ((type == S_IFDIR && cfg.nodirsize) || (type == S_IFREG && cfg.nosize))
+		return "";
+	if (type == S_IFREG || type == S_IFDIR)
+		return coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift : ent->size);
+	ind[0] = get_detail_ind(ent->mode);
+	return ind;
+}
+
+static void set_sizecols(void)
+{
+	sizecols = 0;
+	for (int r = 0; r < ndents; ++r) {
+		int len = (int)xstrlen(detail_size(&pdents[r]));
+
+		if (len > sizecols)
+			sizecols = len;
+	}
+}
+
+/* A young pill ends in a cap which needs a cell of its own after the time */
+static int capcols(void)
+{
+	return youngstyle == YOUNG_PILL && pill && !g_state.oldcolor;
+}
+
 static void printent(int pdents_index, uint_t namecols, bool sel)
 {
 	const struct entry *ent = &pdents[pdents_index];
@@ -5941,22 +5974,10 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 
 	if (cfg.showdetail) {
 		int type = ent->mode & S_IFMT;
-		const char *sz;
+		const char *sz = detail_size(ent);
 
-		if (type == S_IFDIR && cfg.nodirsize)
-			sz = "";
-		else if (type == S_IFREG && cfg.nosize)
-			sz = "";
-		else if (type == S_IFREG || type == S_IFDIR)
-			sz = coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift
-						   : ent->size);
-		else
-			sz = (type = (uchar_t)get_detail_ind(ent->mode), (char *)&type);
-
-		/* Rounded caps replace the spaces around the time; the right one needs a spare cell */
-		bool ypill = youngstyle == YOUNG_PILL && pill && !g_state.oldcolor
-			     && (!cfg.noperms || xstrlen(sz) <= 8)
-			     && young_entry(&ent->sec, ent->flags);
+		/* Rounded caps replace the spaces around the time */
+		bool ypill = capcols() && young_entry(&ent->sec, ent->flags);
 
 		/* The clock takes the cell before the time, so the time column keeps its width */
 		bool yicon = youngstyle == YOUNG_ICON && !g_state.oldcolor
@@ -5987,24 +6008,31 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		if (tattrs)
 			attroff(tattrs);
 
+		if (capcols() && !ypill)
+			addch(' ');
+
 		if (!cfg.noperms) {
-			char perms[6] = {' ', ' ', (char)('0' + ((ent->mode >> 6) & 7)),
+			char perms[PERM_COLS + 1] = {(char)('0' + ((ent->mode >> 6) & 7)),
 					(char)('0' + ((ent->mode >> 3) & 7)),
 					(char)('0' + (ent->mode & 7)), '\0'};
 
 			if (attrs)
 				attron(attrs);
-			addstr(ypill ? perms + 1 : perms);
+			printw("%*s%s", COL_GAP, "", perms);
 			if (attrs)
 				attroff(attrs);
 		}
 
-		if (sattrs)
-			attron(sattrs);
-		printw((ypill && cfg.noperms) ? "%8s" : "%9s", sz);
-		if (sattrs)
-			attroff(sattrs);
-		addch(' ');
+		if (sizecols) {
+			if (sattrs)
+				attron(sattrs);
+			printw("%*s%*s", COL_GAP, "", sizecols, sz);
+			if (sattrs)
+				attroff(sattrs);
+		}
+		/* The marker cell separates the name; the git status needs its own space */
+		if (git_statuses.show)
+			addch(' ');
 	}
 
 	if (g_state.showlines) {
@@ -9753,8 +9781,11 @@ static int adjust_cols(int n)
 #ifdef ICONS_ENABLED
 	n -= (g_state.oldcolor ? 0 : ICON_SIZE + ICON_PADDING_LEFT_LEN + ICON_PADDING_RIGHT_LEN);
 #endif
-	int detailcols = time_cols()
-			 + DETAIL_COLS_REST - (cfg.noperms ? PERM_COLS : 0);
+	/* Leading space, time, permissions, size and the space before the git status */
+	int detailcols = 1 + time_cols() + capcols()
+			 + (cfg.noperms ? 0 : COL_GAP + PERM_COLS)
+			 + (sizecols ? COL_GAP + sizecols : 0)
+			 + (git_statuses.show ? 1 : 0);
 	int need = detailcols + (git_statuses.show ? 6 : 4);
 
 	if (detailauto && !cfg.showdetail && n >= need) {
@@ -10042,6 +10073,7 @@ static void redraw(char *path)
 	int onscreen = MIN(ONSCREEN + curscroll, ndents);
 	int len = scanselforpath(path, FALSE);
 
+	set_sizecols();
 	ncols = adjust_cols(ncols);
 
 	/* Print listing */
