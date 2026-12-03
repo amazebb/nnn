@@ -4188,7 +4188,7 @@ static inline int handle_event(void)
  * Also modifies the run and env pointers (used on SEL_{RUN,RUNARG}).
  * The next keyboard input can be simulated by presel.
  */
-static bool noticeredraw; /* The pending message belongs to a display toggle (I M y Y) */
+static bool noticeredraw; /* The pending message belongs to a display toggle (I M) */
 
 static int nextsel(int presel)
 {
@@ -10937,32 +10937,20 @@ nochange:
 					cfg.compacttime = 1;
 					cfg.ustime = 0;
 					cfg.todaytime = 0;
-					gitstat_notice = cfg.noclock
-						? "time: DD MMM" : "time: DD MMM HH:MM";
 				} else if (!cfg.ustime && !cfg.todaytime) {
 					cfg.ustime = 1;
-					gitstat_notice = cfg.noclock
-						? "time: MMM DD" : "time: MMM DD HH:MM";
 				} else if (cfg.ustime) {
 					cfg.ustime = 0;
 					cfg.todaytime = 1;
-					gitstat_notice = cfg.noclock
-						? "time: DD MMM, today DDD"
-						: "time: DD MMM HH:MM, today DDD HH:MM";
 				} else {
 					cfg.compacttime = 0;
 					cfg.todaytime = 0;
-					gitstat_notice = cfg.noclock
-						? "time: YYYY-MM-DD" : "time: YYYY-MM-DD HH:MM";
 				}
-				noticeredraw = TRUE;
 				continue;
 			case SEL_MSGDONE:
 				continue;
 			case SEL_NOCLOCK:
 				cfg.noclock ^= 1;
-				gitstat_notice = cfg.noclock ? "time of day off" : "time of day on";
-				noticeredraw = TRUE;
 				continue;
 			case SEL_NODIRSIZE:
 				/* dirs + files -> files only -> none -> dirs + files */
