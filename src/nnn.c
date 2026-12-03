@@ -248,7 +248,7 @@
 #define LARGESEL 1000
 #endif
 
-#define MIN_DISPLAY_COL (CTX_MAX * 2)
+#define MIN_DISPLAY_COL (CTX_MAX * 2) /* Narrowest screen drawn */
 /* Detail-mode timestamp widths (must match print_time / print_time_compact) */
 #define TIME_COLS_ISO     16 /* YYYY-MM-DD HH:MM */
 #define TIME_COLS_COMPACT 12 /* "DD MMM HH:MM" or "MMM DD HH:MM" */
@@ -9934,7 +9934,7 @@ static void redraw(char *path)
 	/* Enforce scroll/cursor invariants */
 	move_cursor(cur, 1);
 
-	/* Fail redraw if < than 10 columns, context info prints 10 chars */
+	/* Fail redraw on a screen too narrow for the top line */
 	if (ncols <= MIN_DISPLAY_COL) {
 		printmsg(messages[MSG_FEW_COLUMNS]);
 		return;
@@ -9945,7 +9945,12 @@ static void redraw(char *path)
 
 	/* The current context and the path are pills (2 more columns each) when caps are available */
 	bool ctxpill = pill && !g_state.oldcolor;
-	int mincol = MIN_DISPLAY_COL + (ctxpill ? 4 : 0);
+	/* Only the contexts in use are listed, 2 columns each */
+	int mincol = ctxpill ? 4 : 0;
+
+	for (i = 0; i < CTX_MAX; ++i)
+		if (g_ctx[i].c_cfg.ctxactive)
+			mincol += 2;
 	int brcols = 0;
 	int sshcols = 0;
 
@@ -9979,10 +9984,11 @@ static void redraw(char *path)
 			mincol += brcols;
 	}
 
-	for (i = 0; i < CTX_MAX; ++i) { /* 8 chars printed for contexts - "1 2 3 4 " */
+	for (i = 0; i < CTX_MAX; ++i) {
 		if (!g_ctx[i].c_cfg.ctxactive)
-			addch(i + '1');
-		else if (ctxpill && cfg.curctx == i) {
+			continue;
+
+		if (ctxpill && cfg.curctx == i) {
 			attron(COLOR_PAIR(i + 1));
 			addstr(PILL_L);
 			attron(A_REVERSE);
@@ -9992,8 +9998,8 @@ static void redraw(char *path)
 			attroff(COLOR_PAIR(i + 1));
 		} else
 			addch((i + '1') | (COLOR_PAIR(i + 1)
-				/* active: underline, current: reverse */
-				| ((cfg.curctx != i) ? A_UNDERLINE : A_REVERSE)));
+				/* in use: dim italic, current: reverse */
+				| ((cfg.curctx != i) ? (A_DIM | A_ITALIC) : A_REVERSE)));
 
 		addch(' ');
 	}
@@ -10436,8 +10442,17 @@ nochange:
 
 			/* Handle clicking on a context at the top */
 			if (event.bstate == BUTTON1_PRESSED && event.y == 0) {
-				/* Get context from: "[1 2 3 4]..." */
-				r = event.x >> 1;
+				/* Find the context under the pointer; only those in use are listed */
+				int x = 0;
+
+				for (r = 0; r < CTX_MAX; ++r) {
+					if (!g_ctx[r].c_cfg.ctxactive)
+						continue;
+					/* The current context pill is 2 caps wider */
+					x += (r == cfg.curctx && pill && !g_state.oldcolor) ? 4 : 2;
+					if (event.x < x)
+						break;
+				}
 
 				/* If clicked after contexts, go to parent */
 				if (r >= CTX_MAX)

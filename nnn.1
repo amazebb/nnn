@@ -395,14 +395,12 @@ uses \fBxdg-open\fR (on Linux), \fBopen(1)\fR (on macOS), \fBcygstart\fR on
 (Cygwin) and \fBopen\fR on (Haiku) as the desktop opener. It's also possible
 to specify a custom opener. Refer to the \fBENVIRONMENT\fR section.
 .Sh CONTEXTS
-Open multiple locations with 8 contexts. The status is shown in the top left
+Open multiple locations with 8 contexts. Those in use are shown in the top left
 corner:
 .Pp
 - the current context is in reverse video
 .br
-- other active contexts are underlined
-.br
-- rest are inactive
+- other contexts in use are dim and italic
 .Pp
 A new context copies the state of the previous context. Each context can have
 its own color. Refer to the \fBENVIRONMENT\fR section.
@@ -828,6 +826,7 @@ the following:
  Area           | Change                           | Section
 _______________ + ________________________________ + _________________
  Pills          | Rounded pills, hover to prompts  | \fBAPPEARANCE\fR
+ Contexts       | Only those in use are shown      | \fBCONTEXTS\fR
  Status line    | Pills, order set by NNN_STATUS   | \fBAPPEARANCE\fR
  Filter prompt  | One pill: mode and case          | \fBFILTERS\fR
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
