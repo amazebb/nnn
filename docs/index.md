@@ -29,7 +29,7 @@ Status symbols in the listing and the branch beside the path.
 
 ### [Readable timestamps](man.html#appearance)
 
-Compact eza or US style, cycled with <kbd>y</kbd>.
+Compact <code>DD MMM</code> or <code>MMM DD</code> dates, cycled with <kbd>y</kbd>.
 
 ### [Quieter detail view](man.html#display)
 

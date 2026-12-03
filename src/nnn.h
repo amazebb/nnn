@@ -219,7 +219,7 @@ static struct key bindings[] = {
 	{ 'i',            SEL_GITSTATUS },
 	/* Toggle octal permissions in detail mode */
 	{ 'M',            SEL_NOPERMS },
-	/* Cycle timestamp format in detail mode: ISO, eza, US */
+	/* Cycle timestamp format in detail mode: YYYY-MM-DD, DD MMM, MMM DD, today */
 	{ 'y',            SEL_TIMEFMT },
 	/* Toggle the time of day (HH:MM) in the timestamp column */
 	{ 'Y',            SEL_NOCLOCK },

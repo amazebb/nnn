@@ -39,7 +39,7 @@ After the merge:
 - Conflicts cluster in `src/nnn.c` (colors, help text, `parse_opts` getopt string and cases, key handlers) and `patches/gitstatus/*.diff` (take upstream's; the patches are unused, git status is in-tree).
 - Re-check every fork option still parses: `-G -I -m -y -Y` in the getopt string and `NNN_OPTS`.
 - Copy the plugins to `~/.config/nnn/plugins/` (see Plugin updates); keep the `getplugs` suffix strip.
-- Smoke test: `NNN_OPTS=dIYGm nnn` shows US times, no dir sizes, no perms and the git column.
+- Smoke test: `NNN_OPTS=dIYGm nnn` shows `MMM DD HH:MM` times, no dir sizes, no perms and the git column.
 - When upstream tags a release, bump the version string to `<tag>-amazebb`.
 
 ## Build and Install
@@ -100,7 +100,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | --- | --- | --- |
 | `i` | Display | Toggle the git status column on/off (same as the `-G` option; reloads the directory) |
 | `M` | Display | Toggle octal permissions in detail mode (same as `-m`) |
-| `y` | Display | Cycle the detail timestamp format: ISO, eza (`-y`), US (`-Y`), eza + today (`-Z`), back to ISO |
+| `y` | Display | Cycle the detail timestamp format: `YYYY-MM-DD HH:MM`, `DD MMM HH:MM` (`-y`), `MMM DD HH:MM` (`-Y`), `-y` with `DDD HH:MM` for today (`-Z`), and back |
 | `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
 | `I` | Display | Cycle sizes in detail mode: directories + files, files only (same as `-I`), none |
 | `C` / `Ctrl+B` | Files | Copy file name(s) / full path(s) of the selection, else the hovered entry, to the system clipboard, newline separated. `Ctrl+G` in any prompt (e.g. `n`) pastes the first copied entry. |
@@ -124,7 +124,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | Setting | Effect |
 | --- | --- |
 | `-G` | Query git and show the status column |
-| `-y` `-Y` `-Z` | Compact eza, US, or eza-with-weekday timestamps (the last one wins) |
+| `-y` `-Y` `-Z` | Compact `DD MMM HH:MM`, `MMM DD HH:MM`, or `DD MMM` with `DDD HH:MM` for today (the last one wins) |
 | `-I` `-m` | Hide directory sizes, hide octal permissions |
 | `-k` | Hide the time of day (HH:MM) in the time column |
 | `NNN_PILL=0` | Turn off the rounded caps |

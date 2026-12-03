@@ -140,8 +140,8 @@ _______________ + _______________________________________________________
 ____ + ________________________________________________________________
  i   | Toggle the git status column
  M   | Toggle octal permissions in detail mode
- y   | Cycle the detail time format: ISO, eza, US, eza with weekday for
-     | files modified today
+ y   | Cycle the detail time format: YYYY-MM-DD, DD MMM, MMM DD,
+     | DD MMM with DDD for files modified today
  Y   | Toggle the time of day (HH:MM) in the time column
  I   | Cycle sizes in detail mode: directories + files, files only, none
 ____ + ________________________________________________________________
@@ -357,20 +357,20 @@ supports the following options:
 .Pp
 .Fl k
         hide the time of day (HH:MM) in the time column; \fBY\fR toggles it.
-        Columns shrink to 10 (ISO) or 11 (compact styles).
+        Columns shrink to 10 (YYYY-MM-DD) or 11 (compact formats).
 .Pp
 .Fl y
-        compact timestamps in the eza default style (fixed 12 columns):
+        compact timestamps, day first (fixed 12 columns):
         this year as \fBDD MMM HH:MM\fR, earlier years as \fBDD MMM  YYYY\fR.
-        \fBy\fR cycles ISO, eza, US and eza + today formats.
+        \fBy\fR cycles YYYY-MM-DD HH:MM and the \fB-y\fR, \fB-Y\fR and \fB-Z\fR formats.
 .Pp
 .Fl Y
-        compact timestamps in US style (fixed 12 columns):
+        compact timestamps, month first (fixed 12 columns):
         this year as \fBMMM DD HH:MM\fR, earlier years as \fBMMM DD  YYYY\fR
 .Pp
 .Fl Z
-        eza style (see \fB-y\fR), but entries modified today show
-        the weekday and time, e.g. \fBThu    14:32\fR, without the reverse-video highlight used for
+        as \fB-y\fR, but entries modified today show
+        \fBDDD HH:MM\fR (weekday and time), e.g. \fBThu    14:32\fR, without the reverse-video highlight used for
         entries changed in the last 5 minutes (fixed 12 columns)
 .Pp
 .Fl z

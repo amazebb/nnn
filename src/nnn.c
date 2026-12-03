@@ -406,7 +406,7 @@ typedef struct {
 	uint_t fileinfo   : 1;  /* Show file information on hover */
 	uint_t nonavopen  : 1;  /* Open file on right arrow or `l` */
 	uint_t autoenter  : 1;  /* auto-enter dir in type-to-nav mode */
-	uint_t ustime     : 1;  /* US compact timestamps: MMM DD */
+	uint_t ustime     : 1;  /* Month first: MMM DD */
 	uint_t todaytime  : 1;  /* Print weekday and time for entries modified today (-Z) */
 	uint_t useeditor  : 1;  /* Use VISUAL to open text files */
 	uint_t nodirsize  : 1;  /* Hide directory sizes in detail mode */
@@ -5640,9 +5640,9 @@ static void print_icon(const struct entry *ent, const int attrs, bool sel)
 
 /*
  * Compact time styles, fixed 12 columns.
- *   -y (eza):  "19 Aug 14:32" / " 3 Jan  2023"
- *   -Y (US):   "Aug 19 14:32" / "Jan  3  2023"
- *   -Z (eza + today): "Thu    14:32" (weekday, time) for entries modified today
+ *   -y: DD MMM HH:MM  "19 Aug 14:32" / " 3 Jan  2023"
+ *   -Y: MMM DD HH:MM  "Aug 19 14:32" / "Jan  3  2023"
+ *   -Z: as -y, but DDD HH:MM ("Thu    14:32") for entries modified today
  * English month abbreviations keep the width stable across locales.
  */
 /* True if the local date of tm is today's local date */
@@ -10909,23 +10909,28 @@ nochange:
 				noticeredraw = TRUE;
 				continue;
 			case SEL_TIMEFMT:
-				/* ISO -> eza -> US -> eza + today -> ISO */
+				/* YYYY-MM-DD -> -y -> -Y -> -Z -> YYYY-MM-DD */
 				if (!cfg.compacttime) {
 					cfg.compacttime = 1;
 					cfg.ustime = 0;
 					cfg.todaytime = 0;
-					gitstat_notice = "time: eza";
+					gitstat_notice = cfg.noclock
+						? "time: DD MMM" : "time: DD MMM HH:MM";
 				} else if (!cfg.ustime && !cfg.todaytime) {
 					cfg.ustime = 1;
-					gitstat_notice = "time: US";
+					gitstat_notice = cfg.noclock
+						? "time: MMM DD" : "time: MMM DD HH:MM";
 				} else if (cfg.ustime) {
 					cfg.ustime = 0;
 					cfg.todaytime = 1;
-					gitstat_notice = "time: eza + today";
+					gitstat_notice = cfg.noclock
+						? "time: DD MMM, today DDD"
+						: "time: DD MMM HH:MM, today DDD HH:MM";
 				} else {
 					cfg.compacttime = 0;
 					cfg.todaytime = 0;
-					gitstat_notice = "time: ISO";
+					gitstat_notice = cfg.noclock
+						? "time: YYYY-MM-DD" : "time: YYYY-MM-DD HH:MM";
 				}
 				noticeredraw = TRUE;
 				continue;
@@ -12030,9 +12035,9 @@ static void usage(void)
 #ifndef NOX11
 		" -x      notis, selection sync, xterm title\n"
 #endif
-		" -y      compact eza-style timestamps\n"
-		" -Y      compact US timestamps (MMM DD)\n"
-		" -Z      eza timestamps, weekday + time for today's files\n"
+		" -y      compact timestamps (DD MMM HH:MM)\n"
+		" -Y      compact timestamps (MMM DD HH:MM)\n"
+		" -Z      as -y, DDD HH:MM for today's files\n"
 		" -z      in order fuzzy filters\n"
 		" -0      null separator in picker mode\n"
 		" -h      show help\n\n"
