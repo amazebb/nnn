@@ -13,32 +13,20 @@ See all the [keys and options](changes.html), the [full list](man.html#changes),
 
 ### [A modern look](man.html#appearance)
 
-Rounded pills, a hover marker and a cleaner top line.
+Rounded pills, prompts and popups, a hover marker and a cleaner top line.
 
-### [Choice prompts](man.html#choice-prompts)
-
-Options show as pills, with the key to press underlined.
-
-### [Floating windows](man.html#floating-windows)
-
-Help, stats and confirmations open in rounded popups.
-
-### [Git status](man.html#git-status)
+### [Git built in](man.html#git-status)
 
 Status symbols in the listing and the branch beside the path.
 
-### [Readable timestamps](man.html#appearance)
+### [A better detail view](man.html#display)
 
-Compact <code>DD MMM</code> or <code>MMM DD</code> dates, cycled with <kbd>y</kbd>.
+Compact dates, optional sizes and permissions, and folder sizes on demand with <kbd>D</kbd>.
 
-### [Quieter detail view](man.html#display)
+### [New keys](changes.html#keys)
 
-Hide directory sizes and permissions, or toggle them with <kbd>I</kbd> and <kbd>M</kbd>.
+Quick Look with <kbd>;</kbd><kbd>;</kbd>, copy names and paths, and more.
 
-### [Updated preview plugin](https://github.com/amazebb/nnn/blob/amazebb/plugins/preview-tui)
+### [Richer previews](https://github.com/amazebb/nnn/blob/amazebb/plugins/preview-tui)
 
-Native splits in Ghostty and Rex, chafa or viu images, RAW previews.
-
-### [Everyday conveniences](changes.html#keys)
-
-Quick Look with <kbd>;</kbd><kbd>;</kbd>, copy paths, set sort keys and more.
+Native splits in Ghostty and Rex, with image and camera RAW previews.
