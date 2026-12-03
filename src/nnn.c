@@ -2812,11 +2812,12 @@ static bool initcurses(void *oldmask)
 	keypad(stdscr, TRUE);
 #ifndef NOMOUSE
 #if NCURSES_MOUSE_VERSION <= 1
-	mousemask(BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED | BUTTON2_PRESSED | BUTTON3_PRESSED,
-		  (mmask_t *)oldmask);
+	mousemask(BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED | BUTTON2_PRESSED | BUTTON3_PRESSED
+		  | BUTTON1_CLICKED | BUTTON2_CLICKED | BUTTON3_CLICKED, (mmask_t *)oldmask);
 #else
 	mousemask(BUTTON1_PRESSED | BUTTON2_PRESSED | BUTTON3_PRESSED | BUTTON4_PRESSED
-		  | BUTTON5_PRESSED, (mmask_t *)oldmask);
+		  | BUTTON5_PRESSED | BUTTON1_CLICKED | BUTTON2_CLICKED | BUTTON3_CLICKED,
+		  (mmask_t *)oldmask);
 #endif
 	mouseinterval(0);
 #endif
@@ -10439,6 +10440,14 @@ nochange:
 		case SEL_CLICK:
 			if (getmouse(&event) != OK)
 				goto nochange;
+
+			/* A trackpad tap sends press and release at once, which curses reports as a click */
+			if (event.bstate == BUTTON1_CLICKED)
+				event.bstate = BUTTON1_PRESSED;
+			else if (event.bstate == BUTTON2_CLICKED)
+				event.bstate = BUTTON2_PRESSED;
+			else if (event.bstate == BUTTON3_CLICKED)
+				event.bstate = BUTTON3_PRESSED;
 
 			/* Handle clicking on a context at the top */
 			if (event.bstate == BUTTON1_PRESSED && event.y == 0) {

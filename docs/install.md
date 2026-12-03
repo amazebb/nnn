@@ -24,7 +24,7 @@ make deploy
 
 ## Requirements {#requirements}
 
-On macOS you need the Command Line Tools and a Nerd Font, which can be installed using [Homebrew](https://brew.sh):
+On macOS you need the Command Line Tools and a Nerd Font (Homebrew ncurses is optional), which can be installed using [Homebrew](https://brew.sh):
 
 {{code ../FORK.md#requirements}}
 

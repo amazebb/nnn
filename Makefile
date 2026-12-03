@@ -31,6 +31,7 @@ O_NOX11 := 0  # disable X11 integration
 O_NOSORT := 0  # disable sorting entries on dir load
 O_DIMFILTERED := 1  # dim characters matching filter (default: enabled)
 O_NOBRAILLE := 0  # braille support enabled by default
+O_BREWNCURSES := 1  # macOS: link Homebrew ncurses if installed (wheel and trackpad scrolling)
 
 # User patches
 O_COLEMAK := 0 # change key bindings to colemak compatible layout
@@ -151,6 +152,19 @@ endif
 
 ifeq ($(strip $(O_NOBRAILLE)),1)
 	CPPFLAGS += -DNOBRAILLE
+endif
+
+# macOS builds its ncurses with mouse version 1, which cannot report scrolling down; use Homebrew's when it is there
+ifeq ($(strip $(O_BREWNCURSES)),1)
+ifeq ($(shell uname -s),Darwin)
+	BREW_NCURSES ?= $(shell command -v brew >/dev/null && brew --prefix ncurses 2>/dev/null)
+ifneq ($(wildcard $(BREW_NCURSES)/include/ncursesw/curses.h),)
+	CFLAGS_CURSES := -I$(BREW_NCURSES)/include/ncursesw -I$(BREW_NCURSES)/include
+	LDLIBS_CURSES := -L$(BREW_NCURSES)/lib -lncursesw
+else
+$(info *** No Homebrew ncurses, using the system one: no wheel scrolling (brew install ncurses) ***)
+endif
+endif
 endif
 
 ifeq ($(shell $(PKG_CONFIG) ncursesw && echo 1),1)

@@ -66,11 +66,12 @@ No binary is provided: `make deploy` builds from source. It needs `make`, a C11 
 | `pkg-config` (optional) | finds ncurses outside the default paths |
 | `install`, `cp`, `grep`, `cut`, `pthread` | standard coreutils and libc |
 
-On macOS, Apple's Command Line Tools supply `make`, `cc`, `git` and the ncurses headers, so the only extra step is a Nerd Font:
+On macOS, Apple's Command Line Tools supply `make`, `cc`, `git` and the ncurses headers, so the only extra steps are a Nerd Font and, optionally, Homebrew ncurses for wheel and trackpad scrolling:
 
 ```sh
 xcode-select --install
 brew install font-symbols-only-nerd-font
+brew install ncurses   # optional: mouse and trackpad scrolling
 ```
 
 #### Make targets
@@ -80,6 +81,7 @@ brew install font-symbols-only-nerd-font
 | `make` | builds only `./nnn` in the source folder, with the default options |
 | `make O_NERD=1` | builds only `./nnn` in the source folder, with Nerd Font icons and the rounded pills |
 | `make deploy` | builds `./nnn` with `O_NERD=1`, strips it and installs `~/.local/bin/nnn` (the old copy becomes `nnn.bak`), `~/.local/share/man/man1/nnn.1` and `~/.local/share/zsh/site-functions/_nnn` |
+| `make O_BREWNCURSES=0` | macOS: links the system ncurses even when Homebrew ncurses is installed (every target uses Homebrew's by default, for wheel and trackpad scrolling) |
 | `make install` | builds and strips `./nnn` with the default options and installs `/usr/local/bin/nnn` (the old copy becomes `nnn.bak`), `/usr/local/share/man/man1/nnn.1` and `/usr/local/share/zsh/site-functions/_nnn`; may need `sudo` |
 | `make PREFIX=DIR install` | the same as `make install`, under `DIR/bin`, `DIR/share/man/man1` and `DIR/share/zsh/site-functions` |
 | `make uninstall` | removes the installed binary, man page and zsh completion from `PREFIX` |
