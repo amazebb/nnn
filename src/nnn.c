@@ -5739,15 +5739,14 @@ static bool young_entry(const time_t *timep, const uchar_t flags)
 	return !(cfg.todaytime && istoday(&t));
 }
 
-/* inpill: the text is already inside a reversed pill, so it gets no extra highlight */
-static void print_time(const time_t *timep, const uchar_t flags, bool inpill)
+static void print_time(const time_t *timep, const uchar_t flags)
 {
 	struct tm t;
 
 	localtime_r(timep, &t);
 
 	/* Reverse video for both the plain and the pill style (caps are printed by the caller) */
-	bool young = !inpill && youngstyle != YOUNG_NONE && youngstyle != YOUNG_ICON
+	bool young = youngstyle != YOUNG_NONE && youngstyle != YOUNG_ICON
 		     && young_entry(timep, flags);
 
 	if (young)
@@ -6022,7 +6021,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addstr(PILL_L);
 		else if (yicon)
 			addstr(CLOCK_ICON);
-		print_time(&ent->sec, ent->flags, FALSE);
+		print_time(&ent->sec, ent->flags);
 		if (ypill)
 			addstr(PILL_R);
 		if (tattrs)
@@ -9403,7 +9402,7 @@ static void statusbar(char *path)
 				txt = g_buf;
 				break;
 			case 't':
-				w = time_cols();
+				w = TIME_COLS_ISO;
 				break;
 			case 'p':
 				txt = get_lsperms(pent->mode);
@@ -9488,9 +9487,13 @@ static void statusbar(char *path)
 
 			if (segs)
 				pill_open();
-			if (*s == 't')
-				print_time(&pent->sec, pent->flags, segs);
-			else
+			if (*s == 't') { /* Always in full, whatever the listing shows */
+				struct tm t;
+
+				localtime_r(&pent->sec, &t);
+				printw("%s-%02d-%02d %02d:%02d", xitoa(t.tm_year + 1900),
+				       t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min);
+			} else
 				addstr(txt);
 			if (segs)
 				pill_close();
