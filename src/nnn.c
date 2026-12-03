@@ -3354,7 +3354,7 @@ finish:
 	return ret;
 }
 
-/* Scroll indicators: nerd font carets (same family as the hover marker) or ASCII */
+/* Scroll indicators: nerd font carets or ASCII */
 #ifdef NERD
 #define FW_UP    "\xef\x83\x98" /* U+F0D8 nf-fa-caret_up */
 #define FW_DOWN  "\xef\x83\x97" /* U+F0D7 nf-fa-caret_down */
@@ -9520,33 +9520,16 @@ static void statusbar(char *path)
 	tocursor();
 }
 
-/* Marker before the hovered entry in detail mode: NNN_HOVERMARK=0 off, 1 arrowhead, triangle (O_NERD, default there) */
-#define HOVER_OFF      0
-#define HOVER_ARROW    1
-#define HOVER_TRIANGLE 2
-#define TRIANGLE_ICON "\xef\x83\x9a" /* U+F0DA nf-fa-caret_right: filled, about the size of > */
-#ifdef NERD
-static uchar_t hovermark = HOVER_TRIANGLE;
-#else
-static uchar_t hovermark = HOVER_ARROW;
-#endif
+/* Marker before the hovered entry in detail mode: NNN_HOVERMARK=0 hides it */
+static bool hovermark = TRUE;
 
 static inline void markhovered(void)
 {
 	if (cfg.showdetail && ndents) {
 		tocursor();
-		if (hovermark == HOVER_OFF)
+		if (!hovermark)
 			return;
-		if (hovermark == HOVER_TRIANGLE) {
-			addstr(TRIANGLE_ICON);
-			return;
-		}
-		/* Bold forward arrowhead */
-#if defined(NOBRAILLE) && defined(ICONS_ENABLED)
-		addstr("▌");
-#else
-		addch('>');
-#endif
+		addch('|');
 	}
 }
 
@@ -12705,18 +12688,7 @@ int main(int argc, char *argv[])
 		archiveflags = F_MULTI | F_NOTRACE | F_NOSTDIN;
 	gitdim = strcmp(xgetenv("NNN_GITIGNORE", ""), "mark") != 0;
 
-	{
-		const char *hm = xgetenv("NNN_HOVERMARK", "");
-
-		if (hm[0] == '0')
-			hovermark = HOVER_OFF;
-		else if (hm[0] == '1')
-			hovermark = HOVER_ARROW;
-#ifdef NERD
-		else if (!strcmp(hm, "triangle"))
-			hovermark = HOVER_TRIANGLE;
-#endif
-	}
+	hovermark = xgetenv("NNN_HOVERMARK", "")[0] != '0';
 
 	{
 		const char *young = xgetenv("NNN_YOUNG", "");

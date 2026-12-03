@@ -722,7 +722,7 @@ screen the ones that do not fit are dropped from the right
 .br
 - the git branch and its summary follow the path in the top line, \fBNNN_GITBRANCH\fR
 .br
-- a triangle marks the hovered entry in the detail view, \fBNNN_HOVERMARK\fR
+- \fB|\fR marks the hovered entry in the detail view, \fBNNN_HOVERMARK\fR
 .br
 - recently modified entries get a clock icon before the time, \fBNNN_YOUNG\fR
 .br
@@ -1252,16 +1252,7 @@ ________ + ______________________________________________________________
     export NNN_YOUNG=pill
 .Ed
 .Pp
-\fBNNN_HOVERMARK:\fR marker before the time column of the hovered entry in detail mode.
-.Bd -literal
- Value    | Meaning
-_________ + __________________________________
- triangle | Filled caret (default with O_NERD)
- 1        | '>' (default without O_NERD)
- 0        | No marker
-_________ + __________________________________
-.Ed
-.Pp
+\fBNNN_HOVERMARK:\fR set to \fB0\fR to hide the \fB|\fR before the time column of the hovered entry in detail mode.
 .Bd -literal
     export NNN_HOVERMARK=0
 .Ed
