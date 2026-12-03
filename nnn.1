@@ -180,7 +180,7 @@ _________ + ____________________________________________________________
  >        | Export the file list of the directory to a file
  Esc      | Send the hovered path to NNN_FIFO; a second Esc quits
  ;;       | macOS Quick Look of the hovered file
- D        | Disk usage of the selected directories, else the hovered one
+ D        | Disk usage of the selected entries, else the hovered one
 _________ + ____________________________________________________________
 .Ed
 .Pp
@@ -214,8 +214,8 @@ On macOS, \fB;;\fR (the plugin key twice) opens the hovered file in Quick Look (
 brings its window to the front. The first use may ask for Automation permission
 to control System Events.
 .Pp
-\fBD\fR calculates the disk usage of the selected directories in the listing, or of the hovered one,
-and shows it in the size column. Without the detail view, or when \fBI\fR hides directory sizes, the total is shown in
+\fBD\fR calculates the disk usage of the selected entries in the listing, or of the hovered one.
+Directories show it in the size column, even when \fBI\fR hides directory sizes. Without the detail view, the total of files and directories is shown in
 a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts (the hint is a message pill, and queued directories are dropped at once). The sizes stay
 until the directory is reloaded. To make room for the marker that
 tells these sizes apart, the per-entry disk usage counter is one bit smaller than upstream's: it holds up to
@@ -283,8 +283,8 @@ supports the following options:
         show current file information in info bar (may be slow)
 .Pp
 .Fl I
-        hide directory sizes in detail mode (files still show size;
-        disk-usage totals from \fBD\fR show as a message). \fBI\fR cycles directories +
+        hide directory sizes in detail mode (files still show size, as do
+        directories sized by \fBD\fR). \fBI\fR cycles directories +
         files, files only (this option), and no sizes.
 .Pp
 .Fl J

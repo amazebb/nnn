@@ -5950,7 +5950,8 @@ static const char *detail_size(const struct entry *ent)
 	static char ind[2];
 	mode_t type = ent->mode & S_IFMT;
 
-	if ((type == S_IFDIR && cfg.nodirsize) || (type == S_IFREG && cfg.nosize))
+	/* A size calculated by D shows even where I hides sizes */
+	if ((type == S_IFDIR && cfg.nodirsize && !ent->dusz) || (type == S_IFREG && cfg.nosize))
 		return "";
 	if (type == S_IFREG || type == S_IFDIR)
 		return coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift : ent->size);
@@ -8751,7 +8752,7 @@ exit:
 	return ndents;
 }
 
-/* D: disk usage of the selected directories in the listing, else of the hovered one, shown in the size column */
+/* D: disk usage of the selected entries in the listing, else of the hovered one; directories show it in the size column */
 static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inlined into the main loop it costs 800 bytes more */
 {
 	char buf[PATH_MAX];
@@ -8765,12 +8766,19 @@ static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inl
 		return;
 
 	first_call = TRUE;
-	for (int r = 0; r < ndents && !g_state.interrupt; ++r)
-		if (IS_DIR_OR_DIRLNK(&pdents[r]) && (anysel ? (pdents[r].flags & FILE_SELECTED) : r == cur)) {
-			mkpath(path, pdents[r].name, buf);
+	for (int r = 0; r < ndents && !g_state.interrupt; ++r) {
+		struct stat sb;
+
+		if (!(anysel ? (pdents[r].flags & FILE_SELECTED) : r == cur))
+			continue;
+
+		mkpath(path, pdents[r].name, buf);
+		if (IS_DIR_OR_DIRLNK(&pdents[r])) {
 			dirwalk(buf, r, FALSE, TRUE);
 			pdents[r].dusz = 1;
-		}
+		} else if (!lstat(buf, &sb)) /* Files only add to the total */
+			total += cfg.apparentsz ? sb.st_size : (off_t)sb.st_blocks << blk_shift;
+	}
 
 	du_wait();
 
@@ -8784,13 +8792,15 @@ static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inl
 	for (int r = 0; r < ndents; ++r)
 		if (pdents[r].dusz) {
 			pdents[r].size = (off_t)pdents[r].blocks << blk_shift;
-			total += pdents[r].size;
+			/* Earlier D results stay in the listing but not in this total */
+			if (anysel ? (pdents[r].flags & FILE_SELECTED) : r == cur)
+				total += pdents[r].size;
 		}
 
 	redraw(path);
 	statusbar(path);
-	if (!cfg.showdetail || cfg.nodirsize)
-		printmsg(coolsize(total)); /* The size column is not visible or hides directories */
+	if (!cfg.showdetail)
+		printmsg(coolsize(total)); /* There is no size column */
 }
 
 static void populate(char *path, char *lastname)
