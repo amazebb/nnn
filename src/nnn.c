@@ -531,6 +531,7 @@ static char gitbranch[128];
 static bool gittrack; /* Folder is tracked by the bare ~/.dotfiles repo */
 static char sshid[384]; /* "user@host" before the top line path in an ssh session; NNN_SSHID=0 disables */
 #define C_SSH (C_GIT + 6) /* +0 text (white on purple), +1 cap out (set per redraw), +2 cap in; NNN_SSHCOLOR sets the purple */
+#define C_CTX (C_SSH + 3) /* Grey pill of the other contexts in use; the last pair COLOR_PAIR() holds */
 static bool sshpairs;
 static int sshbg = 98;
 
@@ -2954,6 +2955,9 @@ static bool initcurses(void *oldmask)
 		pair_init(C_SSH + 2, sshbg, -1);
 		sshpairs = TRUE;
 	}
+
+	if (!g_state.oldcolor && COLORS >= COLOR_256 && COLOR_PAIRS > C_CTX)
+		pair_init(C_CTX, 244, -1);
 
 	settimeout(); /* One second */
 	set_escdelay(25);
@@ -9946,12 +9950,12 @@ static void redraw(char *path)
 
 	/* The current context and the path are pills (2 more columns each) when caps are available */
 	bool ctxpill = pill && !g_state.oldcolor;
-	/* Only the contexts in use are listed, 2 columns each */
-	int mincol = ctxpill ? 4 : 0;
+	/* Only the contexts in use are listed, each a pill or a number and a space */
+	int mincol = ctxpill ? 2 : 0; /* Caps of the path pill */
 
 	for (i = 0; i < CTX_MAX; ++i)
 		if (g_ctx[i].c_cfg.ctxactive)
-			mincol += 2;
+			mincol += ctxpill ? 4 : 2;
 	int brcols = 0;
 	int sshcols = 0;
 
@@ -9989,18 +9993,18 @@ static void redraw(char *path)
 		if (!g_ctx[i].c_cfg.ctxactive)
 			continue;
 
-		if (ctxpill && cfg.curctx == i) {
-			attron(COLOR_PAIR(i + 1));
+		if (ctxpill) { /* Current: context colour; others: grey */
+			int pair = (cfg.curctx == i) ? i + 1 : C_CTX;
+
+			attron(COLOR_PAIR(pair));
 			addstr(PILL_L);
 			attron(A_REVERSE);
 			addch(i + '1');
 			attroff(A_REVERSE);
 			addstr(PILL_R);
-			attroff(COLOR_PAIR(i + 1));
+			attroff(COLOR_PAIR(pair));
 		} else
-			addch((i + '1') | (COLOR_PAIR(i + 1)
-				/* in use: dim italic, current: reverse */
-				| ((cfg.curctx != i) ? (A_DIM | A_ITALIC) : A_REVERSE)));
+			addch((i + '1') | ((cfg.curctx != i) ? 0 : (COLOR_PAIR(i + 1) | A_REVERSE)));
 
 		addch(' ');
 	}
@@ -10457,8 +10461,7 @@ nochange:
 				for (r = 0; r < CTX_MAX; ++r) {
 					if (!g_ctx[r].c_cfg.ctxactive)
 						continue;
-					/* The current context pill is 2 caps wider */
-					x += (r == cfg.curctx && pill && !g_state.oldcolor) ? 4 : 2;
+					x += (pill && !g_state.oldcolor) ? 4 : 2;
 					if (event.x < x)
 						break;
 				}
