@@ -5727,7 +5727,7 @@ static void print_time_compact(const struct tm *t)
 	}
 }
 
-/* Entries 5 minutes young get highlighted (not in -Z mode, where the weekday stands out) */
+/* Entries 5 minutes young get highlighted; in -Z mode the weekday stands out, so only the clock icon shows */
 static bool young_entry(const time_t *timep, const uchar_t flags)
 {
 	struct tm t;
@@ -5736,7 +5736,7 @@ static bool young_entry(const time_t *timep, const uchar_t flags)
 		return FALSE;
 
 	localtime_r(timep, &t);
-	return !(cfg.todaytime && istoday(&t));
+	return youngstyle == YOUNG_ICON || !(cfg.todaytime && istoday(&t));
 }
 
 static void print_time(const time_t *timep, const uchar_t flags)
@@ -5982,6 +5982,21 @@ static int capcols(void)
 	return youngstyle == YOUNG_PILL && pill && !g_state.oldcolor;
 }
 
+static bool hovermark = TRUE; /* NNN_HOVERMARK=0 hides the marker */
+
+/* The marker gets a column of its own when a clock or a young pill cap uses the cell before the time */
+static int markcols(void)
+{
+	return hovermark && !g_state.oldcolor
+	       && (youngstyle == YOUNG_ICON || (youngstyle == YOUNG_PILL && pill));
+}
+
+/* A blank after the clock lets the terminal draw it two cells wide, on every row alike */
+static int iconcols(void)
+{
+	return youngstyle == YOUNG_ICON && !g_state.oldcolor;
+}
+
 static void printent(int pdents_index, uint_t namecols, bool sel)
 {
 	const struct entry *ent = &pdents[pdents_index];
@@ -5999,10 +6014,12 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		/* Rounded caps replace the spaces around the time */
 		bool ypill = capcols() && young_entry(&ent->sec, ent->flags);
 
-		/* The clock takes the cell before the time, so the time column keeps its width */
+		/* The clock takes the cell before the time, followed by the blank of iconcols() */
 		bool yicon = youngstyle == YOUNG_ICON && !g_state.oldcolor
 			     && young_entry(&ent->sec, ent->flags);
 
+		if (markcols())
+			addch(' ');
 		if (!ypill && !yicon)
 			addch(' ');
 		attrs = g_state.oldcolor ? (resetdircolor(ent->flags), A_DIM)
@@ -6022,6 +6039,8 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addstr(PILL_L);
 		else if (yicon)
 			addstr(CLOCK_ICON);
+		if (iconcols())
+			addch(' ');
 		print_time(&ent->sec, ent->flags);
 		if (ypill)
 			addstr(PILL_R);
@@ -9520,9 +9539,7 @@ static void statusbar(char *path)
 	tocursor();
 }
 
-/* Marker before the hovered entry in detail mode: NNN_HOVERMARK=0 hides it */
-static bool hovermark = TRUE;
-
+/* Marker before the hovered entry in detail mode */
 static inline void markhovered(void)
 {
 	if (cfg.showdetail && ndents) {
@@ -9800,7 +9817,7 @@ static int adjust_cols(int n)
 	n -= (g_state.oldcolor ? 0 : ICON_SIZE + ICON_PADDING_LEFT_LEN + ICON_PADDING_RIGHT_LEN);
 #endif
 	/* Leading space, time, permissions, size and the space before the git status */
-	int detailcols = 1 + time_cols() + capcols()
+	int detailcols = 1 + markcols() + iconcols() + time_cols() + capcols()
 			 + (cfg.noperms ? 0 : COL_GAP + PERM_COLS)
 			 + (sizecols ? COL_GAP + sizecols : 0)
 			 + (git_statuses.show ? 1 : 0);

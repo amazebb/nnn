@@ -372,7 +372,7 @@ supports the following options:
         as \fB-y\fR, but entries modified today show
         \fBDDD HH:MM\fR (weekday and time), e.g. \fBThu 14:32\fR, without the reverse-video highlight used for
         entries changed in the last 5 minutes (fixed 12 columns).
-        \fBDDD\fR lines up under \fBMMM\fR.
+        \fBDDD\fR lines up under \fBMMM\fR. The young entry clock icon still shows.
 .Pp
 .Fl z
         use fuzzy filters (fuzzy match: all characters in filter appear in order)
@@ -724,7 +724,8 @@ screen the ones that do not fit are dropped from the right
 .br
 - \fB|\fR marks the hovered entry in the detail view, \fBNNN_HOVERMARK\fR
 .br
-- recently modified entries get a clock icon before the time, \fBNNN_YOUNG\fR
+- recently modified entries get a clock icon before the time, \fBNNN_YOUNG\fR; the hover marker has
+its own column beside it
 .br
 - timestamps can be compact, \fB-y\fR, \fB-Y\fR, \fB-Z\fR, and key
 .Ic y
