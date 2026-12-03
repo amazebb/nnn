@@ -253,7 +253,6 @@
 #define TIME_COLS_ISO     16 /* YYYY-MM-DD HH:MM */
 #define TIME_COLS_COMPACT 12 /* "DD MMM HH:MM" or "MMM DD HH:MM" */
 #define TIME_COLS_ISO_DAY     10 /* YYYY-MM-DD (no clock) */
-#define TIME_COLS_COMPACT_DAY 11 /* "DD MMM" or "DD MMM YYYY" (no clock) */
 /* Detail prefix besides timestamp: leading space + perms(5) + size(9) + trailing space */
 #define COL_GAP           1  /* spaces between detail columns */
 #define PERM_COLS         3  /* octal digits */
@@ -5655,11 +5654,26 @@ static bool istoday(const struct tm *t)
 	return (t->tm_year == now.tm_year && t->tm_yday == now.tm_yday);
 }
 
+static int daycols; /* Width of a compact time column without the clock; set by redraw() */
+
+/* Length of a compact timestamp without the clock: DDD, DD MMM or DD MMM YYYY */
+static int day_len(const time_t *timep)
+{
+	struct tm t, now;
+	time_t nowsecs = gtimesecs ? gtimesecs : time(NULL);
+
+	localtime_r(timep, &t);
+	localtime_r(&nowsecs, &now);
+	if (t.tm_year != now.tm_year)
+		return 11;
+	return (cfg.todaytime && t.tm_yday == now.tm_yday) ? 3 : 6;
+}
+
 /* Width of the timestamp column */
 static int time_cols(void)
 {
 	if (cfg.compacttime)
-		return cfg.noclock ? TIME_COLS_COMPACT_DAY : TIME_COLS_COMPACT;
+		return cfg.noclock ? daycols : TIME_COLS_COMPACT;
 	return cfg.noclock ? TIME_COLS_ISO_DAY : TIME_COLS_ISO;
 }
 
@@ -5681,19 +5695,20 @@ static void print_time_compact(const struct tm *t)
 
 	if (cfg.todaytime && thisyear && t->tm_yday == now.tm_yday) {
 		if (cfg.noclock)
-			printw("%-*s", TIME_COLS_COMPACT_DAY, wday[t->tm_wday]);
+			printw("%-*s", daycols, wday[t->tm_wday]);
 		else
 			printw("%s    %02d:%02d", wday[t->tm_wday], t->tm_hour, t->tm_min);
 		return;
 	}
 
-	/* Without the clock the year keeps one space and this year's entries pad to the column */
+	/* Without the clock the year keeps one space; print_time() pads to the column */
 	const char *yfmt = cfg.noclock ? " %4d" : "  %4d";
 
 	if (cfg.ustime) {
 		if (thisyear) {
 			if (cfg.noclock)
-				printw("%s %2d     ", mon[t->tm_mon], t->tm_mday);
+				printw("%s %2d%*s", mon[t->tm_mon], t->tm_mday,
+				       daycols - 6, "");
 			else
 				printw("%s %2d %02d:%02d", mon[t->tm_mon], t->tm_mday,
 				       t->tm_hour, t->tm_min);
@@ -5703,7 +5718,8 @@ static void print_time_compact(const struct tm *t)
 		}
 	} else if (thisyear) {
 		if (cfg.noclock)
-			printw("%2d %s     ", t->tm_mday, mon[t->tm_mon]);
+			printw("%2d %s%*s", t->tm_mday, mon[t->tm_mon],
+				       daycols - 6, "");
 		else
 			printw("%2d %s %02d:%02d", t->tm_mday, mon[t->tm_mon],
 			       t->tm_hour, t->tm_min);
@@ -5945,14 +5961,20 @@ static const char *detail_size(const struct entry *ent)
 	return ind;
 }
 
-static void set_sizecols(void)
+/* Fit the size column, and the day-only time column, to the longest entry */
+static void set_fitcols(void)
 {
 	sizecols = 0;
+	daycols = 0;
 	for (int r = 0; r < ndents; ++r) {
 		int len = (int)xstrlen(detail_size(&pdents[r]));
 
 		if (len > sizecols)
 			sizecols = len;
+
+		len = day_len(&pdents[r].sec);
+		if (len > daycols)
+			daycols = len;
 	}
 }
 
@@ -10073,7 +10095,7 @@ static void redraw(char *path)
 	int onscreen = MIN(ONSCREEN + curscroll, ndents);
 	int len = scanselforpath(path, FALSE);
 
-	set_sizecols();
+	set_fitcols();
 	ncols = adjust_cols(ncols);
 
 	/* Print listing */
