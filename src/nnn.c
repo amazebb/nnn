@@ -6701,7 +6701,9 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	wint_t ch;
 	bool done = FALSE, entered = FALSE;
 	bool dialog = fw_confirm || fw_yesno;
-	bool hints = dialog; /* Read-only popups show just a ? pill until ? is pressed */
+	/* Popups with more than Close show just a ? pill until ? is pressed */
+	bool toggle = !dialog && nfooter > 1;
+	bool hints = !toggle;
 
 	while (!done) {
 		werase(win);
@@ -6804,7 +6806,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			done = TRUE;
 			break;
 		case '?':
-			if (!dialog)
+			if (toggle)
 				hints = !hints;
 			break;
 		case '\n':
