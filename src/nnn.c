@@ -5641,7 +5641,7 @@ static void print_icon(const struct entry *ent, const int attrs, bool sel)
  * Compact time styles, fixed 12 columns.
  *   -y: DD MMM HH:MM  "19 Aug 14:32" / " 3 Jan  2023"
  *   -Y: MMM DD HH:MM  "Aug 19 14:32" / "Jan  3  2023"
- *   -Z: as -y, but DDD HH:MM ("Thu    14:32") for entries modified today
+ *   -Z: as -y, but DDD HH:MM ("   Thu 14:32") for entries modified today
  * English month abbreviations keep the width stable across locales.
  */
 /* True if the local date of tm is today's local date */
@@ -5656,7 +5656,7 @@ static bool istoday(const struct tm *t)
 
 static int daycols; /* Width of a compact time column without the clock; set by redraw() */
 
-/* Length of a compact timestamp without the clock: DDD, DD MMM or DD MMM YYYY */
+/* Length of a compact timestamp without the clock: DD MMM (DDD sits under MMM) or DD MMM YYYY */
 static int day_len(const time_t *timep)
 {
 	struct tm t, now;
@@ -5664,9 +5664,7 @@ static int day_len(const time_t *timep)
 
 	localtime_r(timep, &t);
 	localtime_r(&nowsecs, &now);
-	if (t.tm_year != now.tm_year)
-		return 11;
-	return (cfg.todaytime && t.tm_yday == now.tm_yday) ? 3 : 6;
+	return (t.tm_year == now.tm_year) ? 6 : 11;
 }
 
 /* Width of the timestamp column */
@@ -5695,9 +5693,9 @@ static void print_time_compact(const struct tm *t)
 
 	if (cfg.todaytime && thisyear && t->tm_yday == now.tm_yday) {
 		if (cfg.noclock)
-			printw("%-*s", daycols, wday[t->tm_wday]);
+			printw("   %-*s", daycols - 3, wday[t->tm_wday]);
 		else
-			printw("%s    %02d:%02d", wday[t->tm_wday], t->tm_hour, t->tm_min);
+			printw("   %s %02d:%02d", wday[t->tm_wday], t->tm_hour, t->tm_min);
 		return;
 	}
 
