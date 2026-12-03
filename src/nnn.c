@@ -5362,17 +5362,17 @@ static int get_kv_key(kv *kvarr, char *val, uchar_t max, uchar_t id)
 
 static size_t get_git_statuses(const char *path)
 {
-	static char gst[PATH_MAX + 256];
-	if (home && !xstrcmp(path, home))
-		snprintf(gst, sizeof gst,
-			"git --git-dir=%s/.dotfiles --work-tree=%s -c core.quotePath= status -s --no-renames --ignored=matching -uall . 2>/dev/null",
-			home, home);
-	else
-		xstrsncpy(gst, "git -c core.quotePath= status -s --no-renames --ignored=matching -uall . 2>/dev/null", sizeof gst);
-	FILE *fp = popen(gst, "r");
+#define GIT_STATUS_ARGS " -c core.quotePath= status -s --no-renames --ignored=matching -uall . 2>/dev/null"
+	/* The shell expands "$HOME" quoted, so no path is ever spliced into the command */
+	FILE *fp = popen((home && !xstrcmp(path, home))
+			 ? "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\"" GIT_STATUS_ARGS
+			 : "git" GIT_STATUS_ARGS, "r");
 	char status[PATH_MAX];
 	size_t pathindex, i = -1;
 	git_statuses.show = FALSE;
+
+	if (!fp)
+		return 0;
 
 	while (fgets(status, PATH_MAX, fp)) {
 		pathindex = (status[3] == '"') ? 4 : 3;
