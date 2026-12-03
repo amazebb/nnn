@@ -6039,8 +6039,8 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addstr(PILL_L);
 		else if (yicon)
 			addstr(CLOCK_ICON);
-		if (iconcols())
-			addch(' ');
+		if (iconcols()) /* A braille blank looks empty but keeps the icon one cell wide */
+			addstr("\xe2\xa0\x80");
 		print_time(&ent->sec, ent->flags);
 		if (ypill)
 			addstr(PILL_R);
