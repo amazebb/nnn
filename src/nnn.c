@@ -12954,8 +12954,8 @@ int main(int argc, char *argv[])
 /* Keep last: term.h defines macros that clash with identifiers above */
 #include <term.h>
 
-/* Static string: ncurses frees the capability table as a whole, never the entries */
-static const char setab256[] = "\033[%?%p1%{255}%=%t48;5;256%e%p1%{8}%<%t4%p1%d%e%p1%{16}%<%t10%p1%{8}%-%d%e48;5;%p1%d%;m";
+/* Colour 255 as background becomes 48;5;256; no longer than the xterm-256color setab it overwrites */
+static const char setab256[] = "\033[%?%p1%{255}%=%t48;5;256%e48;5;%p1%d%;m";
 
 static void at256_setup(void)
 {
@@ -12974,8 +12974,17 @@ static void at256_setup(void)
 
 	if (!prog || strcmp(prog, "Apple_Terminal") != 0 || strncmp(os, "Darwin", 6) != 0 || major > 24)
 		return;
-	if (cur_term && set_a_background && tigetnum("colors") >= 256) {
-		set_a_background = (char *)setab256;
+	if (!cur_term || tigetnum("colors") < 256)
+		return;
+
+	/*
+	 * Overwrite the string in place: assigning set_a_background has no effect with
+	 * ncurses 6, whose output reads a private copy of the capability table.
+	 */
+	char *setab = tigetstr("setab");
+
+	if (setab && setab != (char *)-1 && strlen(setab) >= sizeof(setab256) - 1) {
+		memcpy(setab, setab256, sizeof(setab256));
 		at256 = TRUE;
 	}
 }
