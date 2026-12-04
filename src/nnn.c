@@ -3143,7 +3143,17 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
 	DPRINTF_D(pid);
 
 	if ((flag & F_CONFIRM) || ((flag & F_CHKRTN) && retstatus)) {
-		int status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
+		int status = 0;
+
+		if (pill && !g_state.oldcolor && msgcolor) {
+			/* Curses is suspended here: draw the message pill with escapes */
+			short fg, bg;
+
+			pair_content(C_MSG, &fg, &bg);
+			dprintf(STDOUT_FILENO, "\n\033[38;5;%dm%s" PILL_L "\033[7m%s\033[27m" PILL_R "\033[0m",
+				fg, at256 ? "\033[48;5;256m" : "", messages[MSG_ENTER] + 1);
+		} else
+			status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
 		(void)status;
 		while ((read(STDIN_FILENO, &status, 1) > 0) && (status != '\n'));
 	}
