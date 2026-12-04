@@ -31,10 +31,10 @@ fzplug
 autojump
 bb-z
 bb-rex
+bb-fzhist
 getplugs
 fzcd
 fzopen
-fzhist
 gitroot
 chksum
 dups

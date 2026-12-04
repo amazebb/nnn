@@ -1,0 +1,50 @@
+#!/usr/bin/env sh
+
+# Description: Pick a command from zsh history (as Ctrl-R), edit it and run it
+#
+# The list is the fzf-history-widget (Ctrl-R) of our ~/.zshrc: copy changes made there. It
+# reads HISTFILE or ~/.zsh_history in the extended format; ? toggles a preview. The pick is
+# shown on an editable line: Enter runs it in the current directory, ^C cancels. Aliases are
+# not loaded.
+#
+# The prompts are message pills as in nnn: NNN_MSGCOLOR colours them, NNN_PILL=0 keeps them plain.
+
+pause() { printf '%s' "$1" >&2; read -r _; }
+
+command -v zsh >/dev/null || { pause 'zsh is not installed. Press Enter '; exit 1; }
+command -v fzf >/dev/null || { pause 'fzf is not installed. Press Enter '; exit 1; }
+hist=${HISTFILE:-$HOME/.zsh_history}
+[ -r "$hist" ] || { pause 'Cannot read the zsh history. Press Enter '; exit 1; }
+
+# shellcheck disable=SC2016
+cmd=$(awk '!/:0;\\$/ ' "$hist" |
+    LC_ALL=C awk '!NF{if(cont){printf "\n";cont=0};next} /\\$/{gsub(/\\+$/,"");printf "%s ",$0;cont=1;next} {print;cont=0}' | LC_ALL=C sed 's/;/ /' | cut -d: -f 2- | uniq -f 1 |
+    awk -F':0' '{printf("%s %s\n",strftime("%Y-%m-%d %H:%M", $1), substr($0,index($0,$2)))}' |
+    fzf --tac --no-sort \
+        --preview 'printf "%s\n" {3..}' --preview-window down:3:hidden:wrap \
+        --bind '?:toggle-preview' --no-mouse \
+        --header='History (?:Toggle preview)')
+[ -n "$cmd" ] && cmd=$(printf '%s' "$cmd" | sed 's/^[0-9-]* [0-9:]* *//')
+[ -n "$cmd" ] || exit 0
+
+exec zsh -f -c '
+	cmd=$1
+	open= close= off=
+	if [[ ${NNN_PILL-} != 0* ]]; then
+		on=$'\''\e[38;5;'\''${NNN_MSGCOLOR:-208}m
+		# Terminal.app up to macOS 15 needs colour 256 as the background behind the caps
+		if [[ ${LC_TERM_PROGRAM:-${TERM_PROGRAM-}} == Apple_Terminal ]] && (( ${$(uname -r)%%.*} <= 24 )); then
+			on+=$'\''\e[48;5;256m'\''
+		fi
+		open=$on$'\''\ue0b6\e[7m'\'' close=$'\''\e[27m\ue0b4'\'' off=$'\''\e[0m'\''
+	fi
+
+	zmodload zsh/zle
+	prompt="zsh ❯ "
+	[[ -n $open ]] && prompt="%{$open%}zsh ❯%{$close$off%} "
+	vared -p "$prompt" cmd || exit 0
+	[[ -n $cmd ]] || exit 0
+	zsh -c "$cmd"
+	printf "\n%s%s%s" "$open" "$2" "$close$off"
+	read -r
+' zsh "$cmd" "'Enter' to continue"
