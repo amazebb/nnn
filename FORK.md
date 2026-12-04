@@ -102,7 +102,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | --- | --- | --- |
 | `i` | Display | Toggle the git status column on/off (same as the `-G` option; reloads the directory) |
 | `M` | Display | Toggle octal permissions in detail mode (same as `-m`) |
-| `y` | Display | Cycle the detail timestamp format: `YYYY-MM-DD HH:MM`, `DD MMM HH:MM` (`-y`), `MMM DD HH:MM` (`-Y`), `-y` with `DDD HH:MM` for today (`-Z`), and back |
+| `y` | Display | Cycle the detail timestamp format: `YYYY-MM-DD HH:MM`, `DD MMM HH:MM` (`-y`), `MMM DD HH:MM` (`-Y`), `-y` with `DDD HH:MM` for today (`-Z`), no time column, and back |
 | `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
 | `I` | Display | Cycle sizes in detail mode: directories + files, files only (same as `-I`), none |
 | `C` / `Ctrl+B` | Files | Copy file name(s) / full path(s) of the selection, else the hovered entry, to the system clipboard, newline separated. `Ctrl+G` in any prompt (e.g. `n`) pastes the first copied entry. |

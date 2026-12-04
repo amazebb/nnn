@@ -424,6 +424,7 @@ typedef struct {
 	uint_t rollover   : 1;  /* Roll over at edges */
 	uint_t normalgit  : 1;  /* Show git status in normal mode */
 	uint_t noclock    : 1;  /* Hide HH:MM in the timestamp column (-k) */
+	uint_t notime     : 1;  /* Hide the timestamp column (y) */
 } settings;
 
 /* Non-persistent program-internal states (alphabeical order) */
@@ -5682,6 +5683,8 @@ static int day_len(const time_t *timep)
 /* Width of the timestamp column */
 static int time_cols(void)
 {
+	if (cfg.notime)
+		return 0;
 	if (cfg.compacttime)
 		return cfg.noclock ? daycols : TIME_COLS_COMPACT;
 	return cfg.noclock ? TIME_COLS_ISO_DAY : TIME_COLS_ISO;
@@ -5974,7 +5977,7 @@ static void set_fitcols(void)
 /* A young pill ends in a cap which needs a cell of its own after the time */
 static int capcols(void)
 {
-	return youngstyle == YOUNG_PILL && pill && !g_state.oldcolor;
+	return !cfg.notime && youngstyle == YOUNG_PILL && pill && !g_state.oldcolor;
 }
 
 static bool hovermark = TRUE; /* NNN_HOVERMARK=0 hides the marker */
@@ -5982,14 +5985,14 @@ static bool hovermark = TRUE; /* NNN_HOVERMARK=0 hides the marker */
 /* The marker gets a column of its own when a clock or a young pill cap uses the cell before the time */
 static int markcols(void)
 {
-	return hovermark && !g_state.oldcolor
+	return !cfg.notime && hovermark && !g_state.oldcolor
 	       && (youngstyle == YOUNG_ICON || (youngstyle == YOUNG_PILL && pill));
 }
 
 /* A blank after the clock lets the terminal draw it two cells wide, on every row alike */
 static int iconcols(void)
 {
-	return youngstyle == YOUNG_ICON && !g_state.oldcolor;
+	return !cfg.notime && youngstyle == YOUNG_ICON && !g_state.oldcolor;
 }
 
 static void printent(int pdents_index, uint_t namecols, bool sel)
@@ -6010,7 +6013,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		bool ypill = capcols() && young_entry(&ent->sec, ent->flags);
 
 		/* The clock takes the cell before the time, followed by the blank of iconcols() */
-		bool yicon = youngstyle == YOUNG_ICON && !g_state.oldcolor
+		bool yicon = iconcols()
 			     && young_entry(&ent->sec, ent->flags);
 
 		if (markcols())
@@ -6036,7 +6039,8 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addstr(CLOCK_ICON);
 		if (iconcols()) /* A braille blank looks empty but keeps the icon one cell wide */
 			addstr("\xe2\xa0\x80");
-		print_time(&ent->sec, ent->flags);
+		if (!cfg.notime)
+			print_time(&ent->sec, ent->flags);
 		if (ypill)
 			addstr(PILL_R);
 		if (tattrs)
@@ -10958,8 +10962,10 @@ nochange:
 				noticeredraw = TRUE;
 				continue;
 			case SEL_TIMEFMT:
-				/* YYYY-MM-DD -> -y -> -Y -> -Z -> YYYY-MM-DD */
-				if (!cfg.compacttime) {
+				/* YYYY-MM-DD -> -y -> -Y -> -Z -> off -> YYYY-MM-DD */
+				if (cfg.notime) {
+					cfg.notime = 0;
+				} else if (!cfg.compacttime) {
 					cfg.compacttime = 1;
 					cfg.ustime = 0;
 					cfg.todaytime = 0;
@@ -10971,6 +10977,7 @@ nochange:
 				} else {
 					cfg.compacttime = 0;
 					cfg.todaytime = 0;
+					cfg.notime = 1;
 				}
 				continue;
 			case SEL_MSGDONE:
