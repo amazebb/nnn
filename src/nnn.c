@@ -509,6 +509,7 @@ static int fifofd = -1;
 #endif
 static int devnullfd = -1;
 static time_t gtimesecs;
+static struct tm gtoday; /* Date of gtimesecs, for the compact time styles */
 static uint_t idletimeout, selbufpos, selbuflen;
 static ushort_t xlines, xcols;
 
@@ -5649,11 +5650,7 @@ static void print_icon(const struct entry *ent, const int attrs, bool sel)
 /* True if the local date of tm is today's local date */
 static bool istoday(const struct tm *t)
 {
-	struct tm now;
-	time_t nowsecs = gtimesecs ? gtimesecs : time(NULL);
-
-	localtime_r(&nowsecs, &now);
-	return (t->tm_year == now.tm_year && t->tm_yday == now.tm_yday);
+	return (t->tm_year == gtoday.tm_year && t->tm_yday == gtoday.tm_yday);
 }
 
 static int daycols; /* Width of a compact time column without the clock; set by redraw() */
@@ -5661,12 +5658,10 @@ static int daycols; /* Width of a compact time column without the clock; set by 
 /* Length of a compact timestamp without the clock: DD MMM (DDD sits under MMM) or DD MMM YYYY */
 static int day_len(const time_t *timep)
 {
-	struct tm t, now;
-	time_t nowsecs = gtimesecs ? gtimesecs : time(NULL);
+	struct tm t;
 
 	localtime_r(timep, &t);
-	localtime_r(&nowsecs, &now);
-	return (t.tm_year == now.tm_year) ? 6 : 11;
+	return (t.tm_year == gtoday.tm_year) ? 6 : 11;
 }
 
 /* Width of the timestamp column */
@@ -5686,14 +5681,9 @@ static void print_time_compact(const struct tm *t)
 	static const char wday[][4] = {
 		"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"
 	};
-	struct tm now;
-	time_t nowsecs = gtimesecs ? gtimesecs : time(NULL);
-	int thisyear;
+	bool thisyear = (t->tm_year == gtoday.tm_year);
 
-	localtime_r(&nowsecs, &now);
-	thisyear = (t->tm_year == now.tm_year);
-
-	if (cfg.todaytime && thisyear && t->tm_yday == now.tm_yday) {
+	if (cfg.todaytime && istoday(t)) {
 		if (cfg.noclock)
 			printw("   %-*s", daycols - 3, wday[t->tm_wday]);
 		else
@@ -8461,6 +8451,7 @@ static int dentfill(char *path, struct entry **ppdents)
 
 	ndents = 0;
 	gtimesecs = time(NULL);
+	localtime_r(&gtimesecs, &gtoday);
 
 	DPRINTF_S(__func__);
 
