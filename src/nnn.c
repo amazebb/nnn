@@ -499,6 +499,9 @@ static settings cfg = {
 
 alignas(max_align_t) static context g_ctx[CTX_MAX];
 
+/* Column after each context on the top line, 0 if not drawn; set by redraw() for mouse clicks */
+static int ctxend[CTX_MAX];
+
 static int ndents, cur, last, curscroll, last_curscroll, total_dents = ENTRY_INCR;
 static int nselected;
 #ifndef NOFIFO
@@ -9978,6 +9981,7 @@ static void redraw(char *path)
 	}
 
 	for (i = 0; i < CTX_MAX; ++i) {
+		ctxend[i] = 0;
 		if (!g_ctx[i].c_cfg.ctxactive)
 			continue;
 
@@ -9995,6 +9999,7 @@ static void redraw(char *path)
 			addch((i + '1') | ((cfg.curctx != i) ? 0 : (COLOR_PAIR(i + 1) | A_REVERSE)));
 
 		addch(' ');
+		ctxend[i] = getcury(stdscr) ? ncols : getcurx(stdscr); /* May wrap if narrow */
 	}
 
 	if (sshpill) {
@@ -10443,16 +10448,9 @@ nochange:
 
 			/* Handle clicking on a context at the top */
 			if (event.bstate == BUTTON1_PRESSED && event.y == 0) {
-				/* Find the context under the pointer; only those in use are listed */
-				int x = 0;
-
-				for (r = 0; r < CTX_MAX; ++r) {
-					if (!g_ctx[r].c_cfg.ctxactive)
-						continue;
-					x += (pill && !g_state.oldcolor) ? 4 : 2;
-					if (event.x < x)
-						break;
-				}
+				/* Find the context under the pointer, as drawn by redraw() */
+				for (r = 0; r < CTX_MAX && event.x >= ctxend[r]; ++r)
+					;
 
 				/* If clicked after contexts, go to parent */
 				if (r >= CTX_MAX)
