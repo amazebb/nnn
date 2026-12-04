@@ -584,6 +584,19 @@ static void pill_close(void)
 	addstr(PILL_R);
 	addch(' ');
 }
+
+/* The same in a color pair; 0 keeps the current one */
+static void pill_open_pair(int pair)
+{
+	attron(COLOR_PAIR(pair));
+	pill_open();
+}
+
+static void pill_close_pair(int pair)
+{
+	pill_close();
+	attroff(COLOR_PAIR(pair));
+}
 static ushort_t idle;
 static uchar_t maxbm, maxplug, maxorder;
 static uchar_t cfgsort[CTX_MAX + 1];
@@ -1766,17 +1779,14 @@ static void printmsg(const char *msg)
 	if (pill && msg[0] && !g_state.oldcolor) {
 		/* Rounded pill in the context color; the trailing space keeps prompt input off the cap */
 		tolastln();
-		if (msgcolor)
-			attron(COLOR_PAIR(C_MSG));
+		int pair = msgcolor ? C_MSG : 0;
 		size_t n = xstrlen(msg);
 
 		while (n && msg[n - 1] == ' ') /* The pill fits the text tightly */
 			--n;
-		pill_open();
+		pill_open_pair(pair);
 		addnstr(msg, (int)n);
-		pill_close();
-		if (msgcolor)
-			attroff(COLOR_PAIR(C_MSG));
+		pill_close_pair(pair);
 		clrtoeol();
 	} else
 		printmsg_nc(msg);
@@ -1840,6 +1850,8 @@ static bool is_choice_prompt(const char *prompt)
  */
 static void printchoices(const char *spec, int sel)
 {
+	int defpair = msgcolor ? C_MSG : 0, pair;
+
 	const char *p = spec;
 	int idx = 0;
 
@@ -1859,13 +1871,8 @@ static void printchoices(const char *spec, int sel)
 		if (getcurx(stdscr) + w + PILL_EXTRA >= xcols)
 			break;
 
-		if (def) {
-			if (msgcolor)
-				attron(COLOR_PAIR(C_MSG));
-		} else
-			attron_curctx();
-
-		pill_open();
+		pair = def ? defpair : cfg.curctx + 1;
+		pill_open_pair(pair);
 		for (; *p && *p != '/' && *p != ']' && !(*p == '?' && !p[1]); ++p) {
 			if (*p == '\'') {
 				key = !key;
@@ -1875,13 +1882,7 @@ static void printchoices(const char *spec, int sel)
 		}
 		if (key)
 			attroff(A_UNDERLINE);
-		pill_close();
-
-		if (def) {
-			if (msgcolor)
-				attroff(COLOR_PAIR(C_MSG));
-		} else
-			attroff_curctx();
+		pill_close_pair(pair);
 
 		if (*p == ']')
 			++p;
@@ -1891,17 +1892,10 @@ static void printchoices(const char *spec, int sel)
 
 	/* Any other key cancels in every choice prompt; Left/Right can select Esc too */
 	if (getcurx(stdscr) + 3 + PILL_EXTRA < xcols) {
-		if (idx == sel && msgcolor)
-			attron(COLOR_PAIR(C_MSG));
-		else if (idx != sel)
-			attron_curctx();
-		pill_open();
+		pair = (idx == sel) ? defpair : cfg.curctx + 1;
+		pill_open_pair(pair);
 		addstr("Esc");
-		pill_close();
-		if (idx == sel && msgcolor)
-			attroff(COLOR_PAIR(C_MSG));
-		else if (idx != sel)
-			attroff_curctx();
+		pill_close_pair(pair);
 	}
 
 	clrtoeol();
@@ -9988,17 +9982,13 @@ static void redraw(char *path)
 		if (ctxpill) { /* Current: context colour; others: grey */
 			int pair = (cfg.curctx == i) ? i + 1 : C_CTX;
 
-			attron(COLOR_PAIR(pair));
-			addstr(PILL_L);
-			attron(A_REVERSE);
+			pill_open_pair(pair);
 			addch(i + '1');
-			attroff(A_REVERSE);
-			addstr(PILL_R);
-			attroff(COLOR_PAIR(pair));
-		} else
+			pill_close_pair(pair);
+		} else {
 			addch((i + '1') | ((cfg.curctx != i) ? 0 : (COLOR_PAIR(i + 1) | A_REVERSE)));
-
-		addch(' ');
+			addch(' ');
+		}
 		ctxend[i] = getcury(stdscr) ? ncols : getcurx(stdscr); /* May wrap if narrow */
 	}
 
