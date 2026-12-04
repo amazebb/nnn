@@ -199,7 +199,11 @@
 #define MSGWAIT         '$'
 #define MSGDONE         (KEY_MAX + 1) /* A display toggle's message timed out: redraw, keep the entries */
 #define SELECT          ' '
-#define PROMPT          ">>> "
+#ifdef NERD
+#define PROMPT_MARK     " \xe2\x9d\xaf " /* U+276F */
+#else
+#define PROMPT_MARK     "> "
+#endif
 #undef NEWLINE
 #define NEWLINE         "\n"
 #define NEWLINE_CHAR    '\n'
@@ -611,6 +615,7 @@ static char *editor;
 static char *enveditor;
 static char *pager;
 static char *shell;
+static char shprompt[NAME_MAX + 8]; /* Command prompt (]): the shell name and a mark */
 static char *home;
 static char *initpath;
 static char *cfgpath;
@@ -5151,7 +5156,7 @@ static char *xreadline(const char *prefill, const char *prompt)
 			{
 				char *cmd = getcmdfromhist(*ch == KEY_UP);
 
-				if (prompt && cmd && (xstrcmp(prompt, PROMPT) == 0)) {
+				if (prompt && cmd && (prompt == shprompt)) {
 					printmsg(prompt);
 					len = pos = mbstowcs(buf, cmd, READLINE_MAX); // fallthrough
 				}
@@ -7987,6 +7992,11 @@ static bool prompt_run(void)
 	/* Append all selected files as arguments at once to the command */
 	const char *xargs_J = "xargs -0 %s < '%s'";
 	char cmd[CMD_LEN_MAX + 32]; // 32 for xargs format strings
+#ifndef NORL
+	char rlprompt[sizeof shprompt + 1];
+
+	snprintf(rlprompt, sizeof rlprompt, "\n%s", shprompt);
+#endif
 
 
 	while (1) {
@@ -7994,10 +8004,10 @@ static bool prompt_run(void)
 #ifndef NORL
 		if (g_state.picker || g_state.xprompt) {
 #endif
-			cmdline = xreadline(NULL, PROMPT);
+			cmdline = xreadline(NULL, shprompt);
 #ifndef NORL
 		} else
-			cmdline = getreadline("\n"PROMPT);
+			cmdline = getreadline(rlprompt);
 #endif
 		// Check for an empty command
 		if (!cmdline || !cmdline[0])
@@ -12661,6 +12671,7 @@ int main(int argc, char *argv[])
 	/* Get SHELL */
 	shell = xgetenv(envs[ENV_SHELL], utils[UTIL_SH]);
 	DPRINTF_S(shell);
+	snprintf(shprompt, sizeof shprompt, "%s" PROMPT_MARK, xbasename(shell));
 
 	DPRINTF_S(getenv("PWD"));
 

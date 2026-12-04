@@ -214,6 +214,12 @@ On macOS, \fB;;\fR (the plugin key twice) opens the hovered file in Quick Look (
 brings its window to the front. The first use may ask for Automation permission
 to control System Events.
 .Pp
+\fB]\fR opens a command prompt that shows the name of \fBSHELL\fR (\fBsh\fR if unset), such as
+\fBzsh\fR. Each line runs on its own as \fB$SHELL \-c\fR, so aliases from the shell's startup file for
+interactive use, \fBcd\fR and variables do not carry over; \fB!\fR spawns a full shell. \fB%j\fR runs the
+command once for each selected file, in its place; \fB%J\fR at the end passes them all at once.
+Enter on an empty line returns.
+.Pp
 \fBD\fR calculates the disk usage of the selected entries in the listing, or of the hovered one.
 Directories show it in the size column, even when \fBI\fR hides directory sizes. Without the detail view, the total of files and directories is shown in
 a message. It works with or without du mode and recalculates every time; \fB^C\fR aborts (the hint is a message pill, and queued directories are dropped at once). The sizes stay
@@ -841,6 +847,7 @@ _______________ + ________________________________ + _________________
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
+ Command prompt | Shows the shell name, not >>>    | \fBKEYBINDS\fR
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR
  Bookmarks      | Esc goes back                    | \fBBOOKMARKS\fR
  Clipboard      | C, ^B copy names and paths       | \fBKEYBINDS\fR
