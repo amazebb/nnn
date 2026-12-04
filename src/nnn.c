@@ -5704,32 +5704,20 @@ static void print_time_compact(const struct tm *t)
 		return;
 	}
 
-	/* Without the clock the year keeps one space; print_time() pads to the column */
-	const char *yfmt = cfg.noclock ? " %4d" : "  %4d";
+	char date[16]; /* "Dec  4" or " 4 Dec" */
 
-	if (cfg.ustime) {
-		if (thisyear) {
-			if (cfg.noclock)
-				printw("%s %2d%*s", mon[t->tm_mon], t->tm_mday,
-				       daycols - 6, "");
-			else
-				printw("%s %2d %02d:%02d", mon[t->tm_mon], t->tm_mday,
-				       t->tm_hour, t->tm_min);
-		} else {
-			printw("%s %2d", mon[t->tm_mon], t->tm_mday);
-			printw(yfmt, t->tm_year + 1900);
-		}
-	} else if (thisyear) {
-		if (cfg.noclock)
-			printw("%2d %s%*s", t->tm_mday, mon[t->tm_mon],
-				       daycols - 6, "");
-		else
-			printw("%2d %s %02d:%02d", t->tm_mday, mon[t->tm_mon],
-			       t->tm_hour, t->tm_min);
-	} else {
-		printw("%2d %s", t->tm_mday, mon[t->tm_mon]);
-		printw(yfmt, t->tm_year + 1900);
-	}
+	if (cfg.ustime)
+		snprintf(date, sizeof date, "%s %2d", mon[t->tm_mon], t->tm_mday);
+	else
+		snprintf(date, sizeof date, "%2d %s", t->tm_mday, mon[t->tm_mon]);
+
+	/* Without the clock the year keeps one space; print_time() pads to the column */
+	if (!thisyear)
+		printw(cfg.noclock ? "%s %4d" : "%s  %4d", date, t->tm_year + 1900);
+	else if (cfg.noclock)
+		printw("%s%*s", date, daycols - 6, "");
+	else
+		printw("%s %02d:%02d", date, t->tm_hour, t->tm_min);
 }
 
 /* Entries 5 minutes young get highlighted; in -Z mode the weekday stands out, so only the clock icon shows */
