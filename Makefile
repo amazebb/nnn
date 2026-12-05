@@ -11,9 +11,11 @@ PKG_CONFIG ?= pkg-config
 INSTALL ?= install
 CP ?= cp
 
-CFLAGS_OPTIMIZATION ?= -O3
+# Optimise for size; O_SPEED=1 for speed. Expanded when used, after O_SPEED is set
+CFLAGS_OPTIMIZATION ?= $(if $(filter 1,$(strip $(O_SPEED))),-O3,-Os)
 
 O_DEBUG := 0  # debug binary
+O_SPEED := 0  # optimise for speed (-O3) instead of size (-Os)
 O_NORL := 1  # no readline support
 O_PCRE2 := 0  # link with PCRE2 library
 O_NOLC := 0  # no locale support

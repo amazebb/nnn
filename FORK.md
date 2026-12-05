@@ -81,6 +81,7 @@ brew install ncurses   # optional: mouse and trackpad scrolling
 | `make` | builds only `./nnn` in the source folder, with the default options |
 | `make O_NERD=1` | builds only `./nnn` in the source folder, with Nerd Font icons and the rounded pills |
 | `make deploy` | builds `./nnn` with `O_NERD=1`, strips it and installs `~/.local/bin/nnn` (the old copy becomes `nnn.bak`), `~/.local/share/man/man1/nnn.1` and `~/.local/share/zsh/site-functions/_nnn` |
+| `make O_SPEED=1` | optimises for speed (`-O3`) instead of the default, a smaller binary (`-Os`); works with `deploy` and `install` too |
 | `make O_BREWNCURSES=0` | macOS: links the system ncurses even when Homebrew ncurses is installed (every target uses Homebrew's by default, for wheel and trackpad scrolling) |
 | `make install` | builds and strips `./nnn` with the default options and installs `/usr/local/bin/nnn` (the old copy becomes `nnn.bak`), `/usr/local/share/man/man1/nnn.1` and `/usr/local/share/zsh/site-functions/_nnn`; may need `sudo` |
 | `make PREFIX=DIR install` | the same as `make install`, under `DIR/bin`, `DIR/share/man/man1` and `DIR/share/zsh/site-functions` |
