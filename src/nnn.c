@@ -7495,7 +7495,37 @@ static void printkv(kv *kvarr, FILE *f, uchar_t max, uchar_t id)
 		fprintf(f, " %c: %s\n", (char)kvarr[i].key, val + kvarr[i].off);
 }
 
-/* Lists the plugin keys and their plugins (as in the help screen) in a floating window */
+/* Reads the first "# Description:" line of a plugin script, "" if there is none */
+static void plugdesc(const char *name, char *desc, size_t size)
+{
+	char file[PATH_MAX], line[256];
+	FILE *f;
+
+	desc[0] = '\0';
+	if (*name == '-') /* The no-refresh flag is not part of the name */
+		++name;
+	if (*name == '!') /* A command, not a script */
+		return;
+
+	mkpath(plgpath, name, file);
+	f = fopen(file, "r");
+	if (!f)
+		return;
+
+	while (fgets(line, sizeof(line), f))
+		if (!strncmp(line, "# Description:", 14)) {
+			const char *p = line + 14;
+
+			while (ISBLANK(*p))
+				++p;
+			snprintf(desc, size, "%.*s", (int)strcspn(p, "\r\n"), p);
+			break;
+		}
+
+	fclose(f);
+}
+
+/* Lists the plugin keys, their plugins and descriptions in a floating window */
 static void show_plugkeys(void)
 {
 	char *buf = NULL;
@@ -7505,7 +7535,18 @@ static void show_plugkeys(void)
 	if (!f)
 		return;
 
-	printkv(plug, f, maxplug, NNN_PLUG);
+	int width = 0;
+
+	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i)
+		width = MAX(width, (int)xstrlen(pluginstr + plug[i].off));
+
+	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i) {
+		const char *name = pluginstr + plug[i].off;
+		char desc[128];
+
+		plugdesc(name, desc, sizeof(desc));
+		fprintf(f, " %c: %-*s  %s\n", (char)plug[i].key, *desc ? width : 0, name, desc);
+	}
 	fprintf(f, "\n Tab: this list\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
 	fclose(f);
 
