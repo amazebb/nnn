@@ -514,6 +514,7 @@ static int nselected;
 static int fifofd = -1;
 #endif
 static int devnullfd = -1;
+static int fitcount = -1; /* Entries set_fitcols() measured; -1: measure again */
 static time_t gtimesecs;
 static struct tm gtoday; /* Date of gtimesecs, for the compact time styles */
 static uint_t idletimeout, selbufpos, selbuflen;
@@ -4436,6 +4437,8 @@ static int fill(const char *fltr, regex_t *re)
 
 static int matches(const char *fltr)
 {
+	fitcount = -1;
+
 #ifdef PCRE2
 	pcre2_code *pcre2x = NULL;
 
@@ -5961,6 +5964,10 @@ static const char *detail_size(const struct entry *ent)
 /* Fit the size column, and the day-only time column, to the longest entry */
 static void set_fitcols(void)
 {
+	if (fitcount == ndents)
+		return;
+	fitcount = ndents;
+
 	sizecols = 0;
 	daycols = 0;
 	for (int r = 0; r < ndents; ++r) {
@@ -8487,6 +8494,7 @@ static int dentfill(char *path, struct entry **ppdents)
 	DIR *dirp = opendir(path);
 
 	ndents = 0;
+	fitcount = -1;
 	gtimesecs = time(NULL);
 	localtime_r(&gtimesecs, &gtoday);
 
@@ -8799,6 +8807,8 @@ exit:
 /* D: disk usage of the selected entries in the listing, else of the hovered one; directories show it in the size column */
 static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inlined into the main loop it costs 800 bytes more */
 {
+	fitcount = -1; /* The sizes change */
+
 	char buf[PATH_MAX];
 	bool anysel = FALSE;
 	off_t total = 0;
@@ -11014,6 +11024,7 @@ nochange:
 				continue;
 			case SEL_NODIRSIZE:
 				/* dirs + files -> files only -> none -> dirs + files */
+				fitcount = -1;
 				if (!cfg.nodirsize) {
 					cfg.nodirsize = 1;
 					gitstat_notice = "sizes: files only";
