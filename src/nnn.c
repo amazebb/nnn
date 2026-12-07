@@ -309,7 +309,8 @@
 #define VLEN 3
 
 /* Command history */
-#define MAX_HISTORY 0x10
+#define MAX_HISTORY 0xF0 /* Must stay below INVALID_POS */
+#define HIST_TAIL   0x10000 /* Bytes read from the end of the zsh history */
 #define INVALID_POS 0xFF
 
 /* Volume info */
@@ -4752,51 +4753,119 @@ end:
 	return *ch;
 }
 
-static char *getcmdfromhist(bool up)
+/* Next older (up) or newer command that starts with prefix and differs from line, NULL if none */
+static char *getcmdfromhist(bool up, const char *prefix, const char *line)
 {
 	if (lastcmdpos == INVALID_POS) /* No entry in history */
 		return NULL;
 
-	if (selcmdpos == INVALID_POS) /* Initial position at prompt */
-		selcmdpos = up ? lastcmdpos : 0;
-	else if (up)
-		selcmdpos = (selcmdpos == 0) ? lastcmdpos : selcmdpos - 1;
-	else
-		selcmdpos = (selcmdpos == lastcmdpos) ? 0 : selcmdpos + 1;
+	size_t len = xstrlen(prefix);
+	int pos = (selcmdpos == INVALID_POS) ? lastcmdpos + 1 : selcmdpos;
 
-	return cmd_hist[selcmdpos];
-}
-
-static void addcmdtohist(char *cmd)
-{
-	bool new = FALSE;
-
-	if (lastcmdpos == INVALID_POS)
-		new = TRUE;
-	else if ((selcmdpos == INVALID_POS) || (xstrcmp(cmd_hist[selcmdpos], cmd) != 0)) { /* New or not matching */
-		if (lastcmdpos == (MAX_HISTORY - 1)) {
-			free(cmd_hist[0]);
-
-			for (uchar_t pos = 0; pos < lastcmdpos; ++pos)
-				cmd_hist[pos] = cmd_hist[pos + 1];
-			--lastcmdpos;
+	while (up ? (--pos >= 0) : (++pos <= lastcmdpos))
+		if (!strncmp(cmd_hist[pos], prefix, len) && strcmp(cmd_hist[pos], line)) {
+			selcmdpos = pos;
+			return cmd_hist[pos];
 		}
 
-		new = TRUE;
-	} else if (selcmdpos != lastcmdpos) { /* Command matches, make it the latest if not already */
-		cmd = cmd_hist[selcmdpos];
+	return NULL;
+}
 
-		for (uchar_t pos = selcmdpos; pos < lastcmdpos; ++pos)
-			cmd_hist[pos] = cmd_hist[pos + 1];
-		cmd_hist[lastcmdpos] = cmd;
+/* Makes cmd the latest entry; an earlier copy of it is dropped, else the oldest if full */
+static void addcmdtohist(const char *cmd)
+{
+	char *entry = NULL;
+	int pos, count = (lastcmdpos == INVALID_POS) ? 0 : lastcmdpos + 1;
+
+	for (pos = count - 1; pos >= 0; --pos)
+		if (!strcmp(cmd_hist[pos], cmd)) {
+			entry = cmd_hist[pos];
+			break;
+		}
+
+	if (!entry) {
+		entry = xstrdup(cmd);
+		if (!entry)
+			return;
+
+		if (count == MAX_HISTORY) {
+			free(cmd_hist[0]);
+			pos = 0;
+		} else
+			pos = count++;
 	}
 
-	if (new) {
-		char *newcmd = xstrdup(cmd);
+	for (; pos < count - 1; ++pos)
+		cmd_hist[pos] = cmd_hist[pos + 1];
+	cmd_hist[count - 1] = entry;
+	lastcmdpos = count - 1;
+}
 
-		if (newcmd)
-			cmd_hist[++lastcmdpos] = newcmd;
+/* Adds the recent single-line commands of the zsh history, once, if the shell is zsh */
+static void read_zsh_history(void)
+{
+	static bool done;
+	const char *name = strrchr(shell, '/');
+	const char *file = getenv("HISTFILE");
+	char path[PATH_MAX];
+	char *line = NULL;
+	size_t size = 0;
+	ssize_t len;
+	bool skip = FALSE;
+
+	if (done || strcmp(name ? name + 1 : shell, "zsh"))
+		return;
+	done = TRUE;
+
+	if (!file || !*file) {
+		mkpath(home, ".zsh_history", path);
+		file = path;
 	}
+
+	FILE *f = fopen(file, "r");
+
+	if (!f)
+		return;
+
+	/* Start near the end and drop the line that the seek landed in */
+	if (!fseek(f, -HIST_TAIL, SEEK_END))
+		skip = TRUE;
+
+	while ((len = getline(&line, &size, f)) > 0) {
+		if (line[len - 1] == '\n')
+			line[--len] = '\0';
+
+		/* A trailing backslash continues the command on the next line */
+		bool more = len && line[len - 1] == '\\';
+
+		if (skip || more) {
+			skip = more;
+			continue;
+		}
+
+		/* zsh stores some bytes as 0x83 followed by the byte XOR 32 */
+		char *dst = line;
+
+		for (const char *src = line; *src; ++src)
+			*dst++ = ((uchar_t)*src == 0x83 && src[1]) ? (*++src ^ 32) : *src;
+		*dst = '\0';
+
+		/* Extended format is ": <time>:<duration>;<command>" */
+		char *cmd = line;
+
+		if (cmd[0] == ':' && cmd[1] == ' ') {
+			char *semi = strchr(cmd, ';');
+
+			if (semi)
+				cmd = semi + 1;
+		}
+
+		if (*cmd && xstrlen(cmd) < READLINE_MAX)
+			addcmdtohist(cmd);
+	}
+
+	free(line);
+	fclose(f);
 }
 
 #ifdef NORL
@@ -4929,6 +4998,7 @@ static char *xreadline(const char *prefill, const char *prompt)
 	wchar_t * const buf = malloc(sizeof(wchar_t) * (READLINE_MAX + 1)); // 1 element extra for handling full-width characters
 	int tab_cycle = -1;   /* index into pdents for Tab cycling, -1 = inactive */
 	size_t tab_basepos = 0; /* position in buf before Tab insertion */
+	size_t hist_prelen = (size_t)-1; /* length of the history search prefix, -1 = inactive */
 
 	if (!buf)
 		errexit();
@@ -4975,6 +5045,8 @@ static char *xreadline(const char *prefill, const char *prompt)
 
 		if (!(r == OK && *ch == '\t'))
 			tab_cycle = -1;
+		if (!(r == KEY_CODE_YES && (*ch == KEY_UP || *ch == KEY_DOWN)))
+			hist_prelen = (size_t)-1;
 
 		if (r == OK) {
 			switch (*ch) {
@@ -5187,12 +5259,45 @@ static char *xreadline(const char *prefill, const char *prompt)
 			case KEY_UP: // fallthrough
 			case KEY_DOWN:
 			{
-				char *cmd = getcmdfromhist(*ch == KEY_UP);
+				if (!prompt || (prompt != shprompt))
+					break;
 
-				if (prompt && cmd && (prompt == shprompt)) {
-					printmsg(prompt);
-					len = pos = mbstowcs(buf, cmd, READLINE_MAX); // fallthrough
+				/* As zsh history-beginning-search: match what is left of the cursor */
+				if (hist_prelen == (size_t)-1)
+					hist_prelen = pos;
+
+				char prefix[CMD_LEN_MAX], line[CMD_LEN_MAX];
+				wchar_t saved = buf[hist_prelen];
+
+				buf[len] = '\0';
+				if (wcstombs(line, buf, CMD_LEN_MAX - 1) == (size_t)-1)
+					break;
+				line[CMD_LEN_MAX - 1] = '\0';
+				buf[hist_prelen] = '\0';
+				size_t n = wcstombs(prefix, buf, CMD_LEN_MAX - 1);
+
+				buf[hist_prelen] = saved;
+				if (n == (size_t)-1)
+					break;
+				prefix[CMD_LEN_MAX - 1] = '\0';
+
+				char *cmd = getcmdfromhist(*ch == KEY_UP, prefix, line);
+
+				if (!cmd) {
+					if (*ch == KEY_UP)
+						break;
+					/* Down past the latest match restores what was typed */
+					selcmdpos = INVALID_POS;
+					cmd = prefix;
 				}
+
+				n = mbstowcs(buf, cmd, READLINE_MAX);
+				if (n == (size_t)-1)
+					n = 0;
+				printmsg(prompt);
+				len = n;
+				pos = hist_prelen ? MIN(hist_prelen, len) : len;
+				break;
 			}
 			default:
 				break;
@@ -8127,6 +8232,8 @@ static bool prompt_run(void)
 	snprintf(rlprompt, sizeof rlprompt, "\n%s", shprompt);
 #endif
 
+
+	read_zsh_history();
 
 	while (1) {
 		selcmdpos = INVALID_POS;

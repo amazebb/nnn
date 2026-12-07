@@ -222,6 +222,9 @@ to control System Events.
 interactive use, \fBcd\fR and variables do not carry over; \fB!\fR spawns a full shell. \fB%j\fR runs the
 command once for each selected file, in its place; \fB%J\fR at the end passes them all at once.
 Enter on an empty line returns.
+\fBUp\fR and \fBDown\fR recall earlier commands that start with the text left of the cursor. With zsh as
+the shell, recent single-line commands from \fBHISTFILE\fR (\fB~/.zsh_history\fR if not exported) are
+included, read when the prompt is first opened; commands typed here are not added to that file.
 .Pp
 \fBD\fR calculates the disk usage of the selected entries in the listing, or of the hovered one.
 Directories show it in the size column, even when \fBI\fR hides directory sizes. Without the detail view, the total of files and directories is shown in
@@ -855,7 +858,7 @@ _______________ + ________________________________ + _________________
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
- Command prompt | Shows the shell name, not >>>    | \fBKEYBINDS\fR
+ Command prompt | Shell name; zsh history recall   | \fBKEYBINDS\fR
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR
  Bookmarks      | Esc goes back                    | \fBBOOKMARKS\fR
  Clipboard      | C, ^B copy names and paths       | \fBKEYBINDS\fR
