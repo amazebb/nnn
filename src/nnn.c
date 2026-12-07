@@ -414,6 +414,7 @@ typedef struct {
 	uint_t useeditor  : 1;  /* Use VISUAL to open text files */
 	uint_t nodirsize  : 1;  /* Hide directory sizes in detail mode */
 	uint_t nosize     : 1;  /* With nodirsize: hide file sizes too (I cycles all, files only, none) */
+	uint_t hidedusz   : 1;  /* I hides sizes calculated by D too; D clears it */
 	uint_t noperms    : 1;  /* Hide octal permissions in detail mode */
 	uint_t fuzzy      : 1;  /* Use fuzzy filters */
 	uint_t regex      : 1;  /* Use regex filters */
@@ -5952,8 +5953,8 @@ static const char *detail_size(const struct entry *ent)
 	static char ind[2];
 	mode_t type = ent->mode & S_IFMT;
 
-	/* A size calculated by D shows even where I hides sizes */
-	if ((type == S_IFDIR && cfg.nodirsize && !ent->dusz) || (type == S_IFREG && cfg.nosize))
+	/* A size calculated by D shows even where I hides directory sizes, until I is pressed */
+	if ((type == S_IFDIR && cfg.nodirsize && (!ent->dusz || cfg.hidedusz)) || (type == S_IFREG && cfg.nosize))
 		return "";
 	if (type == S_IFREG || type == S_IFDIR)
 		return coolsize(cfg.blkorder ? (blkcnt_t)ent->blocks << blk_shift : ent->size);
@@ -8851,6 +8852,7 @@ static __attribute__((noinline)) void dusel(char *path) /* kept out of line: inl
 				total += pdents[r].size;
 		}
 
+	cfg.hidedusz = 0; /* D totals show again, even with I hiding sizes */
 	redraw(path);
 	statusbar(path);
 	if (!cfg.showdetail)
@@ -11025,6 +11027,7 @@ nochange:
 			case SEL_NODIRSIZE:
 				/* dirs + files -> files only -> none -> dirs + files */
 				fitcount = -1;
+				cfg.hidedusz = 1;
 				if (!cfg.nodirsize) {
 					cfg.nodirsize = 1;
 					gitstat_notice = "sizes: files only";
