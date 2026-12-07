@@ -4210,20 +4210,28 @@ static inline int handle_event(void)
  * Also modifies the run and env pointers (used on SEL_{RUN,RUNARG}).
  * The next keyboard input can be simulated by presel.
  */
-static bool noticeredraw; /* The pending message belongs to a display toggle (I M) */
+static bool noticeredraw; /* The pending message belongs to a display toggle (. I M) */
+static bool noticelong; /* Keep the pending message up for 2s (. i I) */
 
 static int nextsel(int presel)
 {
 	wint_t c = presel;
 	bool redrawonly = noticeredraw;
+	bool longwait = noticelong;
 
-	noticeredraw = FALSE;
+	noticeredraw = noticelong = FALSE;
 	int i = 0;
 	bool escaped = FALSE;
 
 	if (c == 0 || c == MSGWAIT) {
 try_quit:
+		if (longwait)
+			timeout(2000);
 		i = get_wch(&c);
+		if (longwait) {
+			longwait = FALSE;
+			settimeout();
+		}
 		//DPRINTF_D(c);
 		//DPRINTF_S(keyname(c));
 
@@ -10981,6 +10989,15 @@ nochange:
 						cfg.showhidden = cfg.hidonly = 0;
 					if (cfg.filtermode)
 						presel = FILTER;
+					else { /* a message would take over the filter prompt */
+						static const char * const hidmsg[] = {
+							"hidden: shown", "hidden: only",
+							"hidden: files", "hidden: dirs",
+						};
+
+						gitstat_notice = cfg.showhidden ? hidmsg[cfg.hidonly] : "hidden: off";
+						noticeredraw = noticelong = TRUE;
+					}
 					clearfilter();
 				}
 				copycurname(lastname);
@@ -10988,6 +11005,7 @@ nochange:
 			case SEL_GITSTATUS:
 				cfg.normalgit ^= 1;
 				gitstat_notice = cfg.normalgit ? "git status on" : "git status off";
+				noticelong = TRUE;
 				copycurname(lastname);
 				goto cdfalse_begin;
 			case SEL_DETAIL:
@@ -11038,7 +11056,7 @@ nochange:
 					cfg.nodirsize = cfg.nosize = 0;
 					gitstat_notice = "sizes: dirs + files";
 				}
-				noticeredraw = TRUE;
+				noticeredraw = noticelong = TRUE;
 				continue;
 			case SEL_PREVIEW:
 				cfg.preview ^= 1;
