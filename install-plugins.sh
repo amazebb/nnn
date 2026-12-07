@@ -31,6 +31,7 @@ fzplug
 bb-z
 bb-rex
 bb-fzhist
+bb-fzgit
 getplugs
 fzcd
 fzopen

@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+
+# Description: Search the git log or compare two commits (fzf-git)
+#
+# A thin wrapper over our fzf-git script. nnn passes the hovered file and directory as
+# arguments; fzf-git would hand them to "git log", so they are dropped.
+
+script=$HOME/.local/share/scripts/bin/fzf-git
+[ -x "$script" ] || { printf 'fzf-git is not installed. Press Enter ' >&2; read -r _; exit 1; }
+exec "$script"
