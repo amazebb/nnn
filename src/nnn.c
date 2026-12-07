@@ -541,6 +541,14 @@ static bool msgcolor; /* Message pill color pair is set up (256 colors) */
 #define C_GIT 246 /* + 3 * changed: +0 cap in (set per redraw), +1 text, +2 cap out */
 static bool gitpairs, gitrgb;
 static char gitbranch[128];
+/* Top line mark while only tracked entries are listed */
+#ifdef NERD
+#define GITONLY_MARK    " \xef\x82\xb0" /* U+F0B0 funnel */
+#define GITONLY_COLS    2
+#else
+#define GITONLY_MARK    " [tracked]"
+#define GITONLY_COLS    10
+#endif
 static bool gittrack; /* Folder is tracked by the bare ~/.dotfiles repo */
 static char sshid[384]; /* "user@host" before the top line path in an ssh session; NNN_SSHID=0 disables */
 #define C_SSH (C_GIT + 6) /* +0 text (white on purple), +1 cap out (set per redraw), +2 cap in; NNN_SSHCOLOR sets the purple */
@@ -10075,7 +10083,7 @@ static void redraw(char *path)
 
 	/* Git segment as in zsh-prompt: cap into it, " <git><branch>  <summary> ", closing cap; only if the path still has room */
 	if (ctxpill && gitbranch[0]) {
-		brcols = 8;
+		brcols = 8 + (cfg.gitonly ? GITONLY_COLS : 0);
 		for (char *c = gitbranch; *c; ++c) /* display columns: skip UTF-8 continuation bytes */
 			brcols += ((*c & 0xC0) != 0x80);
 		if (mincol + brcols + 10 > ncols)
@@ -10083,6 +10091,11 @@ static void redraw(char *path)
 		else
 			mincol += brcols;
 	}
+	/* Without the git segment the mark follows the path */
+	bool onlymark = cfg.gitonly && !brcols && (mincol + GITONLY_COLS + 10 <= ncols);
+
+	if (onlymark)
+		mincol += GITONLY_COLS;
 
 	for (i = 0; i < CTX_MAX; ++i) {
 		ctxend[i] = 0;
@@ -10170,6 +10183,9 @@ static void redraw(char *path)
 	if (in_home)
 		reset_tilde_in_path(path);
 
+	if (onlymark)
+		addstr(GITONLY_MARK);
+
 	attroff(A_REVERSE | A_UNDERLINE);
 	if (brcols) {
 		/* Changes: a " +", " ~" or " ?" entry in the summary (same test as zsh-prompt) */
@@ -10186,6 +10202,8 @@ static void redraw(char *path)
 		addstr(gittrack ? " \xee\x97\xbb" : " \xee\x99\x9d"); /* U+E5FB dotfiles / U+E65D git */
 		addstr(" \xee\x9c\xa5  "); /* U+E725 branch */
 		addstr(gitbranch);
+		if (cfg.gitonly)
+			addstr(GITONLY_MARK);
 		attroff(COLOR_PAIR(C_GIT + (3 * k) + 1));
 		attron(COLOR_PAIR(C_GIT + (3 * k) + 2));
 		addstr(PILL_R);
@@ -11061,13 +11079,13 @@ nochange:
 				/* off -> status -> tracked only -> off */
 				if (!cfg.normalgit) {
 					cfg.normalgit = 1;
-					gitstat_notice = "git status on";
+					gitstat_notice = "git: status";
 				} else if (!cfg.gitonly) {
 					cfg.gitonly = 1;
 					gitstat_notice = "git: tracked only";
 				} else {
 					cfg.normalgit = cfg.gitonly = 0;
-					gitstat_notice = "git status off";
+					gitstat_notice = "git: off";
 				}
 				noticelong = TRUE;
 				copycurname(lastname);

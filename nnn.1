@@ -807,7 +807,8 @@ and needs no patch. \fB-G\fR queries git and adds a status column to the detail 
 normal views. Without \fB-G\fR git is not run. In a running instance \fBi\fR cycles: status
 column on, tracked files only, off. Tracked only lists what \fBgit ls-files\fR reports,
 dotfiles included, and the folders holding it; outside a repository under \fB$HOME\fR it asks
-the bare dotfiles repository.
+the bare dotfiles repository. While it is on, a funnel (\fB[tracked]\fR without a nerd font)
+shows in the top line.
 The column appears only when git reports a change. It has two cells, for staged and
 unstaged changes. Ignored entries are drawn dim and italic and get no mark, and a folder
 is dimmed only when the whole folder is ignored. \fBNNN_GITIGNORE=mark\fR marks them
