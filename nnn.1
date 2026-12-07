@@ -141,7 +141,7 @@ _______________ + _______________________________________________________
 
  Key | Function
 ____ + ________________________________________________________________
- i   | Toggle the git status column
+ i   | Cycle git: status column, tracked files only, off
  M   | Toggle octal permissions in detail mode
  y   | Cycle the detail time format: YYYY-MM-DD, DD MMM, MMM DD,
      | DD MMM with DDD for files modified today, no time column
@@ -283,7 +283,7 @@ supports the following options:
 .Pp
 .Fl G
         query git and show the status column (detail and normal mode).
-        Without \fB-G\fR, git is not run. Toggle with \fBi\fR.
+        Without \fB-G\fR, git is not run. Cycle with \fBi\fR.
 .Pp
 .Fl H
         show hidden files
@@ -804,7 +804,10 @@ the files are listed in a popup titled with the count: \fBy\fR deletes (or trash
 Git status is built into
 .Nm
 and needs no patch. \fB-G\fR queries git and adds a status column to the detail and
-normal views, and \fBi\fR toggles it in a running instance. Without \fB-G\fR git is not run.
+normal views. Without \fB-G\fR git is not run. In a running instance \fBi\fR cycles: status
+column on, tracked files only, off. Tracked only lists what \fBgit ls-files\fR reports,
+dotfiles included, and the folders holding it; outside a repository under \fB$HOME\fR it asks
+the bare dotfiles repository.
 The column appears only when git reports a change. It has two cells, for staged and
 unstaged changes. Ignored entries are drawn dim and italic and get no mark, and a folder
 is dimmed only when the whole folder is ignored. \fBNNN_GITIGNORE=mark\fR marks them
@@ -843,7 +846,7 @@ _______________ + ________________________________ + _________________
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
  Plugin prompt  | Tab lists the plugin keys        | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
- Git            | Built-in column, branch segment  | \fBGIT STATUS\fR
+ Git            | Column, branch, tracked-only view| \fBGIT STATUS\fR
  Timestamps     | Compact or off, young entries    | \fBAPPEARANCE\fR
  Columns        | One space apart, size col. fits  | \fBAPPEARANCE\fR
  Detail view    | Keys i M y Y I; returns on widen | \fBKEYBINDS\fR

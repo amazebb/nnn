@@ -427,6 +427,7 @@ typedef struct {
 	uint_t noclock    : 1;  /* Hide HH:MM in the timestamp column (-k) */
 	uint_t notime     : 1;  /* Hide the timestamp column (y) */
 	uint_t hidonly    : 2;  /* With showhidden: which entries are listed, HID_* (.) */
+	uint_t gitonly    : 1;  /* With normalgit: list only entries git tracks (i) */
 } settings;
 
 /* Non-persistent program-internal states (alphabeical order) */
@@ -5403,7 +5404,7 @@ static size_t get_git_statuses(const char *path)
 
 	while (fgets(status, PATH_MAX, fp)) {
 		pathindex = (status[3] == '"') ? 4 : 3;
-		if (!cfg.showhidden && status[pathindex] == '.')
+		if (!cfg.showhidden && !cfg.gitonly && status[pathindex] == '.')
 			continue;
 		status[xstrlen(status) - pathindex + 2] = '\0';
 		git_statuses.statuses = xrealloc(git_statuses.statuses, sizeof(git_status_t) * (++i + 1));
@@ -5414,6 +5415,54 @@ static size_t get_git_statuses(const char *path)
 
 	pclose(fp);
 	return (i + 1);
+}
+
+/* Names in the current directory that hold something `git ls-files` lists, sorted */
+static char **tracked;
+static size_t ntracked;
+
+static int namecmp(const void *a, const void *b)
+{
+	return strcmp(*(char * const *)a, *(char * const *)b);
+}
+
+static void get_git_tracked(const char *path)
+{
+#define GIT_DOTFILES "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\""
+#define GIT_LS_ARGS " ls-files -z . 2>/dev/null"
+	/* $HOME and folders outside any work tree belong to the dotfiles repo */
+	FILE *fp = popen((home && !xstrcmp(path, home))
+			 ? GIT_DOTFILES GIT_LS_ARGS
+			 : "if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git" GIT_LS_ARGS
+			   "; else " GIT_DOTFILES GIT_LS_ARGS "; fi", "r");
+	char *file = NULL;
+	size_t size = 0, cap = ntracked = 0;
+
+	if (!fp)
+		return;
+
+	while (getdelim(&file, &size, '\0', fp) > 0) {
+		file[strcspn(file, "/")] = '\0';
+		/* ls-files is sorted, so a directory's files arrive together */
+		if (ntracked && !strcmp(tracked[ntracked - 1], file))
+			continue;
+		if (ntracked == cap)
+			tracked = xrealloc(tracked, (cap += 64) * sizeof(*tracked));
+		tracked[ntracked++] = xstrdup(file);
+	}
+
+	free(file);
+	pclose(fp);
+	if (ntracked)
+		qsort(tracked, ntracked, sizeof(*tracked), namecmp);
+}
+
+static void free_git_tracked(void)
+{
+	while (ntracked)
+		free(tracked[--ntracked]);
+	free(tracked);
+	tracked = NULL;
 }
 
 static void set_git_status(char status[][5], uint_t nr)
@@ -8484,7 +8533,7 @@ enum { HID_WITH, HID_ONLY, HID_FILES, HID_DIRS };
 
 static bool hidden_listed(const struct entry *ent)
 {
-	if (!cfg.showhidden || cfg.hidonly == HID_WITH)
+	if (cfg.gitonly || !cfg.showhidden || cfg.hidonly == HID_WITH)
 		return TRUE;
 	if (ent->name[0] != '.')
 		return FALSE;
@@ -8540,6 +8589,10 @@ static int dentfill(char *path, struct entry **ppdents)
 		git_statuses.show = FALSE;
 	}
 
+	free_git_tracked();
+	if (cfg.gitonly)
+		get_git_tracked(path);
+
 #if _POSIX_C_SOURCE >= 200112L
 	posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL);
 #endif
@@ -8569,7 +8622,9 @@ static int dentfill(char *path, struct entry **ppdents)
 		if (selforparent(namep))
 			continue;
 
-		if (!cfg.showhidden && namep[0] == '.') {
+		/* Tracked only lists dotfiles too; skipped entries still count in du mode */
+		if (cfg.gitonly ? !(ntracked && bsearch(&namep, tracked, ntracked, sizeof(*tracked), namecmp))
+				: (!cfg.showhidden && namep[0] == '.')) {
 			if (!cfg.blkorder)
 				continue;
 
@@ -11003,8 +11058,17 @@ nochange:
 				copycurname(lastname);
 				goto cdfalse_begin;
 			case SEL_GITSTATUS:
-				cfg.normalgit ^= 1;
-				gitstat_notice = cfg.normalgit ? "git status on" : "git status off";
+				/* off -> status -> tracked only -> off */
+				if (!cfg.normalgit) {
+					cfg.normalgit = 1;
+					gitstat_notice = "git status on";
+				} else if (!cfg.gitonly) {
+					cfg.gitonly = 1;
+					gitstat_notice = "git: tracked only";
+				} else {
+					cfg.normalgit = cfg.gitonly = 0;
+					gitstat_notice = "git status off";
+				}
 				noticelong = TRUE;
 				copycurname(lastname);
 				goto cdfalse_begin;
@@ -12263,6 +12327,7 @@ static void cleanup(void)
 	}
 #endif
 	free(git_statuses.statuses);
+	free_git_tracked();
 	free(selpath);
 	free(plgpath);
 	free(cfgpath);
