@@ -868,8 +868,7 @@ _______________ + ________________________________ + _________________
 Plugins added by the fork live in the \fBplugins\fR folder of the repository next to the upstream set;
 \fBinstall-plugins.sh\fR copies the ones in use to \fB~/.config/nnn/plugins\fR (\fB-c\fR empties the folder first). Bind them to keys with \fBNNN_PLUG\fR:
 .br
-- \fBbb-z\fR jumps to a zoxide match; an empty prompt opens \fBzoxide query -i\fR, otherwise
-the words you type are the query
+- \fBbb-z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
 .br
 - \fBbb-rex\fR lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
 \fB^N\fR creates (needs \fBrex\fR and \fBjq\fR)
