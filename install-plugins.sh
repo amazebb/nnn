@@ -28,7 +28,6 @@ ghostty/preview-ghostty-close.applescript
 ghostty/preview-ghostty-run.sh
 ghostty/preview-ghostty-split.applescript
 fzplug
-autojump
 bb-z
 bb-rex
 bb-fzhist
