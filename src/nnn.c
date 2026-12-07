@@ -7547,7 +7547,7 @@ static void show_plugkeys(void)
 		plugdesc(name, desc, sizeof(desc));
 		fprintf(f, " %c: %-*s  %s\n", (char)plug[i].key, *desc ? width : 0, name, desc);
 	}
-	fprintf(f, "\n Tab: this list\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
+	fprintf(f, "\n Tab: this list\n ;: Quick Look of the hovered file (macOS)\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
 	fclose(f);
 
 	if (len) {
@@ -11699,7 +11699,7 @@ nochange:
 			lazy_parse_plug();
 			if (!pkey) {
 				for (;;) {
-					r = get_kv_input(plug, " Tab", maxplug);
+					r = get_kv_input(plug, " Tab ; ? Enter", maxplug);
 					if (r == '\t' && plug) { /* Tab lists the plugin keys */
 						show_plugkeys();
 						continue;
