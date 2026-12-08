@@ -427,6 +427,7 @@ typedef struct {
 	uint_t normalgit  : 1;  /* Show git status in normal mode */
 	uint_t noclock    : 1;  /* Hide HH:MM in the timestamp column (-k) */
 	uint_t notime     : 1;  /* Hide the timestamp column (y) */
+	uint_t typeview   : 2;  /* Listed types, TYPE_* (F) */
 	uint_t gitonly    : 1;  /* With normalgit: list only entries git tracks (i) */
 } settings;
 
@@ -7798,7 +7799,7 @@ static void show_help(const char *path)
 	"1DISPLAY\n"
 		  "ci  Toggle git status%07M  Toggle permissions\n"
 		  "cy  Cycle time format%07I  Cycle sizes\n"
-		  "cY  Toggle time of day\n"
+		  "cY  Toggle time of day%06F  Cycle files/folders\n"
 	"0\n"
 	"1FILES\n"
 	       "9o ^O  Open with%15n  New/link (^g pastes)\n"
@@ -8681,6 +8682,8 @@ static inline bool selforparent(const char *path)
 	return path[0] == '.' && (path[1] == '\0' || (path[1] == '.' && path[2] == '\0'));
 }
 
+enum { TYPE_ALL, TYPE_FILES, TYPE_DIRS };
+
 static int dentfill(char *path, struct entry **ppdents)
 {
 	uchar_t entflags = 0;
@@ -8999,7 +9002,17 @@ exit:
 	if (closedir(dirp) == -1)
 		errexit();
 
-	return ndents;
+	if (cfg.typeview == TYPE_ALL)
+		return ndents;
+
+	/* Drop the other type only now: du totals count every entry */
+	int kept = 0;
+
+	for (int r = 0; r < ndents; ++r)
+		if (!IS_DIR_OR_DIRLNK(*ppdents + r) == (cfg.typeview == TYPE_FILES))
+			(*ppdents)[kept++] = (*ppdents)[r];
+
+	return kept;
 }
 
 /* D: disk usage of the selected entries in the listing, else of the hovered one; directories show it in the size column */
@@ -11158,6 +11171,7 @@ nochange:
 			goto nochange;
 		case SEL_MFLTR: // fallthrough
 		case SEL_HIDDEN: // fallthrough
+		case SEL_TYPEVIEW: // fallthrough
 		case SEL_DETAIL: // fallthrough
 		case SEL_GITSTATUS: // fallthrough
 		case SEL_NOPERMS: // fallthrough
@@ -11183,6 +11197,23 @@ nochange:
 						presel = FILTER;
 					else { /* a message would take over the filter prompt */
 						gitstat_notice = cfg.showhidden ? "hidden: shown" : "hidden: off";
+						noticeredraw = noticelong = TRUE;
+					}
+					clearfilter();
+				}
+				copycurname(lastname);
+				goto cdfalse_begin;
+			case SEL_TYPEVIEW:
+				if (sel == SEL_TYPEVIEW) {
+					static const char * const typemsg[] = {
+						"show: all", "show: files", "show: folders",
+					};
+
+					cfg.typeview = (cfg.typeview + 1) % ELEMENTS(typemsg);
+					if (cfg.filtermode)
+						presel = FILTER;
+					else { /* a message would take over the filter prompt */
+						gitstat_notice = typemsg[cfg.typeview];
 						noticeredraw = noticelong = TRUE;
 					}
 					clearfilter();

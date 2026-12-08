@@ -80,6 +80,7 @@ enum action {
 	SEL_FLTR,
 	SEL_MFLTR,
 	SEL_HIDDEN,
+	SEL_TYPEVIEW,
 	SEL_DETAIL,
 	SEL_GITSTATUS,
 	SEL_NOPERMS,
@@ -213,6 +214,8 @@ static struct key bindings[] = {
 	{ CONTROL('N'),   SEL_MFLTR },
 	/* Toggle hide .dot files */
 	{ '.',            SEL_HIDDEN },
+	/* Cycle listed types: all, files only, folders only */
+	{ 'F',            SEL_TYPEVIEW },
 	/* Detailed listing */
 	{ 'd',            SEL_DETAIL },
 	/* Toggle git status column */
