@@ -546,9 +546,11 @@ static char gitbranch[128];
 #ifdef NERD
 #define GITONLY_MARK    " \xef\x82\xb0" /* U+F0B0 funnel */
 #define GITONLY_COLS    2
+#define FILTER_MARK     "\xef\x82\xb0 " /* Footer, before the applied filter */
 #else
 #define GITONLY_MARK    " [tracked]"
 #define GITONLY_COLS    10
+#define FILTER_MARK     "/"
 #endif
 static bool gittrack; /* Folder is tracked by the bare ~/.dotfiles repo */
 static char sshid[384]; /* "user@host" before the top line path in an ssh session; NNN_SSHID=0 disables */
@@ -9644,6 +9646,22 @@ static void statusbar(char *path)
 			addch(' ');
 			attroff(A_REVERSE);
 			addstr("  ");
+		}
+	}
+
+	if (filterset()) { /* The applied filter, cut to fit */
+		wchar_t wfltr[21];
+		size_t n = mbstowcs(wfltr, g_ctx[cfg.curctx].c_fltr + 1, ELEMENTS(wfltr) - 1);
+
+		if (n != (size_t)-1 && getcurx(stdscr) + (int)n + PILL_EXTRA + 2 < xcols) {
+			if (segs)
+				pill_open();
+			addstr(FILTER_MARK);
+			addnwstr(wfltr, n);
+			if (segs)
+				pill_close();
+			else
+				addch(' ');
 		}
 	}
 

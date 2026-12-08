@@ -462,6 +462,9 @@ _________ + _______ + ____________________________________ + _______
 The regex flavour is chosen when nnn is built: POSIX extended (no lookahead) by default, PCRE2 with
 \fBO_PCRE2=1\fR. The \fB?\fR help screen shows which one this build uses. Regex examples are listed below.
 .Pp
+While a filter stays applied outside the prompt, the status line shows its first 20 characters after a
+funnel (\fB/\fR without a nerd font).
+.Pp
 Special keys at filter prompt:
 .Bd -literal
  Key   | Function
@@ -844,6 +847,7 @@ _______________ + ________________________________ + _________________
  Contexts       | Only those in use are shown      | \fBCONTEXTS\fR
  Status line    | Pills, order set by NNN_STATUS   | \fBAPPEARANCE\fR
  Filter prompt  | One pill: mode and case          | \fBFILTERS\fR
+ Applied filter | Shown in the status line         | \fBFILTERS\fR
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
  Plugin prompt  | Tab lists the plugin keys        | \fBKEYBINDS\fR
