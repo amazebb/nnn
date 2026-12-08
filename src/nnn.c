@@ -427,7 +427,6 @@ typedef struct {
 	uint_t normalgit  : 1;  /* Show git status in normal mode */
 	uint_t noclock    : 1;  /* Hide HH:MM in the timestamp column (-k) */
 	uint_t notime     : 1;  /* Hide the timestamp column (y) */
-	uint_t hidonly    : 2;  /* With showhidden: which entries are listed, HID_* (.) */
 	uint_t gitonly    : 1;  /* With normalgit: list only entries git tracks (i) */
 } settings;
 
@@ -7786,7 +7785,7 @@ static void show_help(const char *path)
 	   "5Ret Rt l  Open, archive: l o x m%02'  First file/match\n"
 	       "9g ^A  Top%21J  Jump to entry/offset\n"
 	       "9G ^E  End%20^J  Toggle auto-advance on open\n"
-		  "c.  Cycle hidden %11d  Detail mode toggle\n"
+		  "c.  Toggle hidden%11d  Detail mode toggle\n"
 	      "8B (,)  Book(mark)%11b ^/  Select bookmark\n"
 		"a1-8  Context%11(Sh)Tab  Cycle/new context\n"
 	    "62Esc ^Q  Quit%19^y  Next young\n"
@@ -8684,18 +8683,6 @@ static inline bool selforparent(const char *path)
 	return path[0] == '.' && (path[1] == '\0' || (path[1] == '.' && path[2] == '\0'));
 }
 
-/* With showhidden: everything, or only hidden entries, hidden files or hidden directories */
-enum { HID_WITH, HID_ONLY, HID_FILES, HID_DIRS };
-
-static bool hidden_listed(const struct entry *ent)
-{
-	if (cfg.gitonly || !cfg.showhidden || cfg.hidonly == HID_WITH)
-		return TRUE;
-	if (ent->name[0] != '.')
-		return FALSE;
-	return cfg.hidonly == HID_ONLY || (IS_DIR_OR_DIRLNK(ent) == (cfg.hidonly == HID_DIRS));
-}
-
 static int dentfill(char *path, struct entry **ppdents)
 {
 	uchar_t entflags = 0;
@@ -9014,14 +9001,7 @@ exit:
 	if (closedir(dirp) == -1)
 		errexit();
 
-	/* Drop unwanted entries only now: du totals count them all */
-	int kept = 0;
-
-	for (int r = 0; r < ndents; ++r)
-		if (hidden_listed(*ppdents + r))
-			(*ppdents)[kept++] = (*ppdents)[r];
-
-	return kept;
+	return ndents;
 }
 
 /* D: disk usage of the selected entries in the listing, else of the hovered one; directories show it in the size column */
@@ -11200,23 +11180,11 @@ nochange:
 				watch = TRUE; // fallthrough
 			case SEL_HIDDEN:
 				if (sel == SEL_HIDDEN) {
-					/* off -> with the rest -> hidden only -> files -> dirs -> off */
-					if (!cfg.showhidden) {
-						cfg.showhidden = 1;
-						cfg.hidonly = HID_WITH;
-					} else if (cfg.hidonly < HID_DIRS)
-						++cfg.hidonly;
-					else
-						cfg.showhidden = cfg.hidonly = 0;
+					cfg.showhidden ^= 1;
 					if (cfg.filtermode)
 						presel = FILTER;
 					else { /* a message would take over the filter prompt */
-						static const char * const hidmsg[] = {
-							"hidden: shown", "hidden: only",
-							"hidden: files", "hidden: dirs",
-						};
-
-						gitstat_notice = cfg.showhidden ? hidmsg[cfg.hidonly] : "hidden: off";
+						gitstat_notice = cfg.showhidden ? "hidden: shown" : "hidden: off";
 						noticeredraw = noticelong = TRUE;
 					}
 					clearfilter();

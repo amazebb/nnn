@@ -78,7 +78,7 @@ _______________ + _______________________________________________________
  @              | Go to the directory nnn was started in
  -              | Go to the last visited directory
  ^J             | Toggle auto-advance to the next entry after opening
- .              | Cycle hidden entries (see below)
+ .              | Toggle hidden files
  d              | Toggle detail mode (permissions, time, size)
  1-8            | Go to context n, creating it if needed
  Tab, Shift+Tab | Cycle contexts forward, backward
@@ -93,9 +93,6 @@ _______________ + _______________________________________________________
  Q              | Quit with an error code (picker/cd-on-quit scripts)
 _______________ + _______________________________________________________
 .Ed
-.Pp
-\fB.\fR cycles what is listed: no hidden entries, everything, only hidden entries, only hidden files,
-only hidden directories, and back. \fB\-H\fR starts with everything.
 .Ss Filter & Prompt
 .Bd -literal
 
@@ -510,7 +507,7 @@ ____ + ________________________
  +   | Toggle file selection
  ,   | Mark CWD
  -   | Go to last visited dir
- .   | Cycle hidden entries
+ .   | Show hidden files
  ;   | Run a plugin by its key; Tab lists them
  =   | Launch a GUI application
  >   | Export file list
@@ -854,7 +851,7 @@ _______________ + ________________________________ + _________________
  Timestamps     | Compact or off, young entries    | \fBAPPEARANCE\fR
  Columns        | One space apart, size col. fits  | \fBAPPEARANCE\fR
  Detail view    | Keys i M y Y I; returns on widen | \fBKEYBINDS\fR
- Hidden files   | . also lists hidden ones alone   | \fBKEYBINDS\fR
+ Hidden files   | . shows the new state            | \fBKEYBINDS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
