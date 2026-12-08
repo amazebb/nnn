@@ -4387,9 +4387,9 @@ static void showfilterinfo(void)
 
 /*
  * Filter prompt line. With pills the mode and its keys are the leading pill: "str /:" ignores case,
- * "STR /:" is case sensitive; the typed text follows. nomatch also reverses the typed text.
+ * "STR /:" is case sensitive; the typed text follows.
  */
-static void printfilterline(const char *ln, bool nomatch)
+static void printfilterline(const char *ln)
 {
 	if (!pill || g_state.oldcolor) {
 		printmsg_nc(ln);
@@ -4405,8 +4405,6 @@ static void printfilterline(const char *ln, bool nomatch)
 		addch(sens ? toupper((uchar_t)*mode) : *mode);
 	addstr(" [/][:]");
 	pill_close();
-	if (nomatch)
-		attron(A_REVERSE | A_STANDOUT);
 	addstr(ln + 1);
 	clrtoeol();
 }
@@ -4415,7 +4413,7 @@ static void showfilter(char *str)
 {
 	attron_curctx();
 	showfilterinfo();
-	printfilterline(str, FALSE);
+	printfilterline(str);
 	attroff_curctx();
 }
 
@@ -4695,9 +4693,9 @@ static int filterentries(char *path, char *lastname)
 		if (r <= 0) {
 			if (r == 0)
 				unget_wch(KEY_BACKSPACE);
-			attron((COLOR_PAIR(cfg.curctx + 1)) | A_REVERSE | A_STANDOUT);
-			printfilterline(ln, TRUE);
-			attroff((COLOR_PAIR(cfg.curctx + 1)) | A_REVERSE | A_STANDOUT);
+			attron_curctx();
+			printfilterline(ln);
+			attroff_curctx();
 			continue;
 		}
 
