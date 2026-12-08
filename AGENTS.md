@@ -15,7 +15,7 @@ This file is the session brief. Keep it current: when a durable project fact cha
 - nnn does **not** load plugins from this tree. After editing `plugins/preview-tui` or `plugins/ghostty/preview-ghostty-*`, copy them to `~/.config/nnn/plugins/` (keep the `ghostty/` subdir).
 - `plugins/` keeps the full upstream set; our own plugins go in the same folder with a **`bb-`** prefix (self-contained `sh` scripts, like `bb-z`; to reuse a script from `~/.local/share/scripts/bin` as a plugin, make `plugins/bb-name` a thin wrapper that `exec`s it, so there is one source of truth). Install the curated list with `./install-plugins.sh` (edit the list in it to add one; it copies only, never prunes).
 - Launcher **`n3` is not in this repo.** Edit only `/Users/boris/.local/share/scripts/bin/n3` (symlink `~/.local/bin/n3`). Alias `n='source …/n3'` so zsh `NOMATCH` applies — never unmatched globs in sourced `n3`.
-- `n3` default: `nnn -dmIyG` with `NNN_FIFO=$TMPDIR/nnn-fifo.$$` (number suffix: `preview-tui` keys its state files on it). **`n3 -t`** / **`N3_TMUX=1`** wraps tmux; otherwise Ghostty native split.
+- `n3` default: `nnn -dmIyGA` with `NNN_FIFO=$TMPDIR/nnn-fifo.$$` (number suffix: `preview-tui` keys its state files on it). **`n3 -t`** / **`N3_TMUX=1`** wraps tmux; otherwise Ghostty native split.
 
 ## Constraints
 
