@@ -39,8 +39,6 @@ gitroot
 chksum
 dups
 diffs
-cbcopy-mac
-cbpaste-mac
 ipinfo
 '
 
