@@ -11821,7 +11821,7 @@ nochange:
 			lazy_parse_plug();
 			if (!pkey) {
 				for (;;) {
-					r = get_kv_input(plug, " Tab ; ? Enter", maxplug);
+					r = get_kv_input(plug, " Tab Enter ? ;", maxplug);
 					if (r == '\t' && plug) { /* Tab lists the plugin keys */
 						show_plugkeys();
 						continue;
