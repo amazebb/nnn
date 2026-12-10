@@ -29,6 +29,7 @@ ghostty/preview-ghostty-run.sh
 ghostty/preview-ghostty-split.applescript
 fzplug
 bb-z
+bb-dups
 bb-rex
 bb-fzhist
 bb-fzgit

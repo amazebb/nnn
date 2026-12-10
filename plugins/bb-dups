@@ -1,0 +1,80 @@
+#!/usr/bin/env sh
+
+# Description: Find duplicate files under the current dir and remove the chosen ones
+#
+# Dependencies: find stat awk sort rapidhash
+#
+# Notes: only files sharing a size are hashed. Empty files and names with
+#        newlines are skipped.
+#
+# Shell: sh
+
+EDITOR="${EDITOR:-vi}"
+
+pause() {
+    printf "%s. Press Enter to continue" "$1"
+    read -r _
+}
+
+command -v rapidhash >/dev/null || { pause "rapidhash not found"; exit 1; }
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/nnn-dups.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+
+if stat -c %s . >/dev/null 2>&1; then
+    set -- -c '%s %n' # GNU
+else
+    set -- -f '%z %N' # BSD
+fi
+
+nl='
+'
+find . -type f -size +0 ! -name "*$nl*" -exec stat "$@" {} + |
+    awk '{ size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] $0 "\n" }
+         END { for (s in n) if (n[s] > 1) printf "%s", f[s] }' > "$tmp/same"
+
+[ -s "$tmp/same" ] || { pause "No duplicates found"; exit; }
+
+# rapidhash prints: hash <tab> path <tab> size
+rapidhash -s -p < "$tmp/same" > "$tmp/hashes"
+
+# largest first, files of a group adjacent
+awk -F'\t' '{ size = $NF; path = substr($0, length($1) + 2, length($0) - length($1) - length(size) - 2)
+              print size "\t" $1 "\t" path }' "$tmp/hashes" |
+    sort -t "$(printf '\t')" -k1,1nr -k2,2 -k3 |
+    awk '{ key = $0; sub(/\t[^\t]*$/, "", key)
+           split(key, k, "\t"); path = substr($0, length(key) + 2)
+           key = k[1] SUBSEP k[2] }
+         key == prev { if (first != "") { printf "\n## size: %s bytes, hash: %s\n%s\n", k[1], k[2], first; first = "" }
+                       print path; next }
+         { prev = key; first = path }' > "$tmp/groups"
+
+[ -s "$tmp/groups" ] || { pause "No duplicates found"; exit; }
+
+{
+    echo '## Comment out (# ) the files to remove, then save and quit.'
+    echo '## Lines starting with ## are ignored.'
+    cat "$tmp/groups"
+} > "$tmp/list"
+
+$EDITOR "$tmp/list" || exit 1
+
+sed -n 's/^# *\(\.\/\)/\1/p' "$tmp/list" > "$tmp/remove"
+count=$(($(wc -l < "$tmp/remove")))
+
+[ "$count" -gt 0 ] || { pause "Nothing marked"; exit; }
+
+printf "Remove %d file(s)? force/interactive/no (f/i/N): " "$count"
+read -r answer
+case $answer in
+    f) flag=-f ;;
+    i) flag=-i ;;
+    *) exit ;;
+esac
+
+while IFS= read -r file <&3; do
+    rm "$flag" -- "$file"
+done 3< "$tmp/remove"
+
+pause "Done"
