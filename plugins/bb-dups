@@ -9,7 +9,7 @@
 #
 # Shell: sh
 
-EDITOR="${EDITOR:-vi}"
+EDITOR="${VISUAL:-${EDITOR:-vi}}"
 
 pause() {
     printf "%s. Press Enter to continue" "$1"
