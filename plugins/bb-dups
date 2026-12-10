@@ -5,7 +5,8 @@
 # Dependencies: find stat awk sort cmp, and rapidhash (or a *sum tool named in $known below)
 #
 # Notes: only files sharing a size are hashed. Empty files and names with
-#        newlines or carriage returns are skipped.
+#        newlines or carriage returns are skipped. Hard links to
+#        one file are listed once.
 #
 # Shell: sh
 
@@ -32,16 +33,17 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 
 if stat -c %s . >/dev/null 2>&1; then
-    set -- -c '%s %n' # GNU
+    set -- -c '%d:%i %s %n' # GNU
 else
-    set -- -f '%z %N' # BSD
+    set -- -f '%d:%i %z %N' # BSD
 fi
 
 nl='
 '
 cr=$(printf '\r')
 find . -type f -size +0 ! -path "*$nl*" ! -path "*$cr*" -exec stat "$@" {} + |
-    awk '{ size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] size "\t" $0 "\n" }
+    awk 'seen[$1]++ { next } # another hard link to a file already listed
+         { sub(/^[^ ]+ /, ""); size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] size "\t" $0 "\n" }
          END { for (s in n) if (n[s] > 1) printf "%s", f[s] }' > "$tmp/same"
 
 [ -s "$tmp/same" ] || { pause "No duplicates found"; exit; }
