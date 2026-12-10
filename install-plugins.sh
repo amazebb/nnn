@@ -36,7 +36,6 @@ bb-fzgit
 getplugs
 fzcd
 fzopen
-gitroot
 chksum
 dups
 diffs
