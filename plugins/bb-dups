@@ -2,7 +2,7 @@
 
 # Description: Find duplicate files under the current dir and remove the chosen ones
 #
-# Dependencies: find stat awk sort, and rapidhash (or a *sum tool named in $known below)
+# Dependencies: find stat awk sort cmp, and rapidhash (or a *sum tool named in $known below)
 #
 # Notes: only files sharing a size are hashed. Empty files and names with
 #        newlines or carriage returns are skipped.
@@ -106,8 +106,28 @@ case $answer in
     *) exit ;;
 esac
 
+# print the unmarked files in the group of $1
+kept() {
+    F=$1 awk 'function flush(  i) { if (hit) for (i = 1; i <= n; i++) if (!(g[i] in marked)) print g[i]; n = hit = 0 }
+              FILENAME == ARGV[1] { marked[$0]; next }
+              /^## / { next }
+              /^$/ { flush(); next }
+              { g[++n] = $0; if ($0 == ENVIRON["F"]) hit = 1 }
+              END { flush() }' "$tmp/remove" "$tmp/groups"
+}
+
+# compare again: files may have changed since they were hashed
 while IFS= read -r file <&3; do
-    rm "$flag" -- "$file"
+    same=
+    kept "$file" > "$tmp/kept"
+    while IFS= read -r other <&4; do
+        cmp -s "$file" "$other" && { same=1; break; }
+    done 4< "$tmp/kept"
+    if [ -n "$same" ]; then
+        rm "$flag" -- "$file"
+    else
+        echo "Skipped, no identical copy kept: $file"
+    fi
 done 3< "$tmp/remove"
 
 pause "Done"
