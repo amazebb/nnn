@@ -3174,6 +3174,9 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
 			status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
 		(void)status;
 		while ((read(STDIN_FILENO, &status, 1) > 0) && (status != '\n'));
+		/* Leave nothing for the next program run on this screen, e.g. an inline fzf */
+		status = write(STDOUT_FILENO, "\033[H\033[2J", 7);
+		(void)status;
 	}
 
 	if (flag & F_NORMAL)
