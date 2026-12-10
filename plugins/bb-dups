@@ -40,7 +40,7 @@ fi
 nl='
 '
 cr=$(printf '\r')
-find . -type f -size +0 ! -name "*$nl*" ! -name "*$cr*" -exec stat "$@" {} + |
+find . -type f -size +0 ! -path "*$nl*" ! -path "*$cr*" -exec stat "$@" {} + |
     awk '{ size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] size "\t" $0 "\n" }
          END { for (s in n) if (n[s] > 1) printf "%s", f[s] }' > "$tmp/same"
 
