@@ -30,6 +30,7 @@ ghostty/preview-ghostty-split.applescript
 fzplug
 bb-z
 bb-dups
+bb-ip
 bb-rex
 bb-fzhist
 bb-fzgit
@@ -37,14 +38,12 @@ getplugs
 fzcd
 fzopen
 chksum
-dups
 diffs
-ipinfo
 '
 
 if [ "$clean" = 1 ] && [ -d "$dest" ]; then
 	case $dest in / | "$HOME" | "$HOME/") echo "refusing to delete $dest" >&2; exit 1 ;; esac
-	printf 'delete %s and everything in it? [y/N] ' "$dest"
+	printf 'delete %s and everything in it? [y/n] ' "$dest"
 	read -r ans
 	[ "$ans" = y ] || { echo "aborted"; exit 1; }
 	rm -rf "$dest"

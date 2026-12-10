@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+
+# Description: Show the local and external IP, and whois the external one
+#
+# The external IP comes from OpenDNS over dig. The report is searchable in fzf if installed.
+
+report() {
+    if command -v ip >/dev/null; then
+        local_ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+    else
+        iface=$(route -n get default 2>/dev/null | awk '$1 == "interface:" { print $2 }')
+        local_ip=$(ipconfig getifaddr "$iface" 2>/dev/null)
+    fi
+    printf 'Local IP:    %s\n' "${local_ip:-unknown}"
+
+    # dig exits 0 without an answer and prints errors on stdout
+    ext_ip=$(dig -4 +short @resolver1.opendns.com myip.opendns.com 2>/dev/null |
+        grep -E '^[0-9.]+$')
+    printf 'External IP: %s\n' "${ext_ip:-unknown}"
+
+    [ -n "$ext_ip" ] || return
+    echo
+    if command -v whois >/dev/null; then
+        whois "$ext_ip" 2>&1
+    else
+        echo "whois is not installed"
+    fi
+}
+
+if command -v fzf >/dev/null; then
+    report | fzf --layout=reverse-list >/dev/null
+else
+    report
+    printf '\nPress Enter '
+    read -r _
+fi
