@@ -24,9 +24,9 @@ keep='
 README.md
 .nnn-plugin-helper
 preview-tui
-ghostty/preview-ghostty-close.applescript
-ghostty/preview-ghostty-run.sh
-ghostty/preview-ghostty-split.applescript
+.ghostty/preview-ghostty-close.applescript
+.ghostty/preview-ghostty-run.sh
+.ghostty/preview-ghostty-split.applescript
 fzplug
 bb-z
 bb-dups

@@ -146,11 +146,11 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 
 `preview-tui` can open a **native Ghostty split** (same idea as Cmd+D / `new_split:right`) instead of wrapping nnn in tmux. Requires Ghostty 1.3+ AppleScript and macOS Automation permission for Ghostty.
 
-Checked-in helpers live in `plugins/ghostty/` (copy that folder and `preview-tui` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
+Checked-in helpers live in `plugins/.ghostty/` (copy that folder and `preview-tui` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
 
-- `plugins/ghostty/preview-ghostty-split.applescript` — create the split and record its terminal id
-- `plugins/ghostty/preview-ghostty-run.sh` — command run in that surface
-- `plugins/ghostty/preview-ghostty-close.applescript` — close the surface when the preview is toggled off or nnn quits
+- `plugins/.ghostty/preview-ghostty-split.applescript` — create the split and record its terminal id
+- `plugins/.ghostty/preview-ghostty-run.sh` — command run in that surface
+- `plugins/.ghostty/preview-ghostty-close.applescript` — close the surface when the preview is toggled off or nnn quits
 
 The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`n3 -t`** / **`N3_TMUX=1`** keeps the old tmux wrap.
 
