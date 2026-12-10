@@ -2,10 +2,10 @@
 
 # Description: Find duplicate files under the current dir and remove the chosen ones
 #
-# Dependencies: find stat awk sort rapidhash
+# Dependencies: find stat awk sort, and rapidhash (or a *sum tool named in $known below)
 #
 # Notes: only files sharing a size are hashed. Empty files and names with
-#        newlines are skipped.
+#        newlines or carriage returns are skipped.
 #
 # Shell: sh
 
@@ -16,7 +16,16 @@ pause() {
     read -r _
 }
 
-command -v rapidhash >/dev/null || { pause "rapidhash not found"; exit 1; }
+known="rapidhash xxhsum xxh32sum xxh64sum xxh3sum xxh128sum md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum b3sum"
+
+printf "%s\nhash [default=rapidhash]: " "$known"
+read -r hash
+hash=${hash:-rapidhash}
+case " $known " in
+    *" $hash "*) ;;
+    *) pause "$hash is not a known hash tool"; exit 1 ;;
+esac
+command -v "$hash" >/dev/null || { pause "$hash not found"; exit 1; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/nnn-dups.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -30,21 +39,32 @@ fi
 
 nl='
 '
-find . -type f -size +0 ! -name "*$nl*" -exec stat "$@" {} + |
-    awk '{ size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] $0 "\n" }
+cr=$(printf '\r')
+find . -type f -size +0 ! -name "*$nl*" ! -name "*$cr*" -exec stat "$@" {} + |
+    awk '{ size = $1; sub(/^[0-9]+ /, ""); n[size]++; f[size] = f[size] size "\t" $0 "\n" }
          END { for (s in n) if (n[s] > 1) printf "%s", f[s] }' > "$tmp/same"
 
 [ -s "$tmp/same" ] || { pause "No duplicates found"; exit; }
 
-# rapidhash prints: hash <tab> path <tab> size
-rapidhash -s -p < "$tmp/same" > "$tmp/hashes"
+cut -f2- "$tmp/same" > "$tmp/paths"
+if [ "$hash" = rapidhash ]; then
+    rapidhash -p < "$tmp/paths" > "$tmp/hashes" # hash <tab> path
+else
+    printf "Hashing %d files...\n" "$(($(wc -l < "$tmp/paths")))"
+    # "hash  path" to "hash <tab> path"; a leading \ marks an escaped name
+    tr '\n' '\0' < "$tmp/paths" | xargs -0 "$hash" |
+        awk '{ esc = sub(/^\\/, ""); path = substr($0, length($1) + 3)
+               if (esc) gsub(/\\\\/, "\\", path)
+               print $1 "\t" path }' > "$tmp/hashes"
+fi
 
+# join the sizes back on: size <tab> hash <tab> path
+awk '{ i = index($0, "\t"); key = substr($0, 1, i - 1); path = substr($0, i + 1) }
+     NR == FNR { size[path] = key; next }
+     path in size { print size[path] "\t" key "\t" path }' "$tmp/same" "$tmp/hashes" |
 # largest first, files of a group adjacent
-awk -F'\t' '{ size = $NF; path = substr($0, length($1) + 2, length($0) - length($1) - length(size) - 2)
-              print size "\t" $1 "\t" path }' "$tmp/hashes" |
     sort -t "$(printf '\t')" -k1,1nr -k2,2 -k3 |
-    awk '{ key = $0; sub(/\t[^\t]*$/, "", key)
-           split(key, k, "\t"); path = substr($0, length(key) + 2)
+    awk '{ split($0, k, "\t"); path = substr($0, length(k[1]) + length(k[2]) + 3)
            key = k[1] SUBSEP k[2] }
          key == prev { if (first != "") { printf "\n## size: %s bytes, hash: %s\n%s\n", k[1], k[2], first; first = "" }
                        print path; next }
@@ -58,12 +78,25 @@ awk -F'\t' '{ size = $NF; path = substr($0, length($1) + 2, length($0) - length(
     cat "$tmp/groups"
 } > "$tmp/list"
 
-$EDITOR "$tmp/list" || exit 1
+# edit until every group keeps at least one file
+while :; do
+    $EDITOR "$tmp/list" || exit 1
 
-sed -n 's/^# *\(\.\/\)/\1/p' "$tmp/list" > "$tmp/remove"
-count=$(($(wc -l < "$tmp/remove")))
+    sed -n 's/^# *\(\.\/\)/\1/p' "$tmp/list" > "$tmp/remove"
+    count=$(($(wc -l < "$tmp/remove")))
+    [ "$count" -gt 0 ] || { pause "Nothing marked"; exit; }
 
-[ "$count" -gt 0 ] || { pause "Nothing marked"; exit; }
+    # print the header of each group with no file left
+    awk 'FILENAME == ARGV[1] { marked[$0]; next }
+         /^## / { header = $0; next }
+         /^$/ { if (files && !kept) print header; files = kept = 0; next }
+         { files++; if (!($0 in marked)) kept++ }
+         END { if (files && !kept) print header }' "$tmp/remove" "$tmp/groups" > "$tmp/emptied"
+
+    [ -s "$tmp/emptied" ] || break
+    cat "$tmp/emptied"
+    pause "Every copy is marked in the group(s) above, keep at least one"
+done
 
 printf "Remove %d file(s)? force/interactive/no (f/i/N): " "$count"
 read -r answer

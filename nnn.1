@@ -882,8 +882,8 @@ Plugins added by the fork live in the \fBplugins\fR folder of the repository nex
 - \fBbb-fzhist\fR picks a command from the zsh history, shows it on an editable line and runs it
 (needs \fBzsh\fR and \fBfzf\fR)
 .br
-- \fBbb-dups\fR lists duplicate files under the current directory (\fBrapidhash\fR on files sharing a size)
-in the editor and removes the ones commented out (needs \fBrapidhash\fR)
+- \fBbb-dups\fR lists duplicate files under the current directory (files sharing a size, hashed with
+\fBrapidhash\fR, xxhsum, md5sum, shasum, b2sum or b3sum, as installed) in the editor and removes the ones commented out, keeping at least one copy of each
 .br
 - \fBbb-fzgit\fR searches the git log with the \fBfzf-git\fR script from
 \fB~/.local/share/scripts/bin\fR (not part of this repository)
