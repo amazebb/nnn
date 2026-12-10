@@ -63,6 +63,7 @@ enum action {
 	SEL_CDBEGIN,
 	SEL_CDLAST,
 	SEL_CDROOT,
+	SEL_CDGITROOT,
 	SEL_BMOPEN,
 	SEL_REMOTE,
 	SEL_CYCLE,
@@ -186,6 +187,8 @@ static struct key bindings[] = {
 	{ '-',            SEL_CDLAST },
 	/* Go to / */
 	{ '`',            SEL_CDROOT },
+	/* Go to the git work tree root */
+	{ '^',            SEL_CDGITROOT },
 	/* Leader key */
 	{ 'b',            SEL_BMOPEN },
 	{ CONTROL('_'),   SEL_BMOPEN },

@@ -75,6 +75,8 @@ _______________ + _______________________________________________________
  ^Y             | Jump to the next recently modified ("young") entry
  ~              | Go to HOME
  `              | Go to /
+ ^              | Go to the git root (HOME for dotfiles, if ~/.dotfiles
+                | exists); press again to go back to the last directory
  @              | Go to the directory nnn was started in
  -              | Go to the last visited directory
  ^J             | Toggle auto-advance to the next entry after opening
@@ -858,6 +860,7 @@ _______________ + ________________________________ + _________________
  Detail view    | Keys i M y Y I; returns on widen | \fBKEYBINDS\fR
  Hidden files   | . shows the new state            | \fBKEYBINDS\fR
  Listed types   | F lists only files or folders    | \fBKEYBINDS\fR
+ Git root       | ^ goes to the work tree root     | \fBKEYBINDS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR

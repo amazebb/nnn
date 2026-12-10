@@ -869,6 +869,7 @@ static char * const utils[] = {
 #define MSG_ARCHIVE_RLTV 44
 #define MSG_NOT_FOUND    45
 #define MSG_CUR_SEL_S    46
+#define MSG_NO_GITROOT   47
 
 static const char * const messages[] = {
 	"",
@@ -918,6 +919,7 @@ static const char * const messages[] = {
 	"Add files with relative path? [y/n]",
 	"command not found",
 	"'c'urrent/['s'el]?",
+	"not in a git repo",
 };
 
 /* Supported configuration environment variables */
@@ -5539,6 +5541,30 @@ static int namecmp(const void *a, const void *b)
 	return strcmp(*(char * const *)a, *(char * const *)b);
 }
 
+/* Top of the work tree holding the current directory; under $HOME, folders outside any belong to ~/.dotfiles */
+static char *get_git_root(const char *path, char *root)
+{
+	FILE *fp = popen("git rev-parse --show-toplevel 2>/dev/null", "r");
+	char dotfiles[PATH_MAX];
+	size_t len;
+
+	*root = '\0';
+	if (fp) {
+		if (fgets(root, PATH_MAX, fp))
+			root[strcspn(root, "\n")] = '\0';
+		pclose(fp);
+	}
+
+	if (!*root && home && (len = xstrlen(home) - 1)
+	    && !strncmp(path, home, len) && (path[len] == '/' || !path[len])) {
+		mkpath(home, ".dotfiles", dotfiles);
+		if (!access(dotfiles, F_OK))
+			xstrsncpy(root, home, PATH_MAX);
+	}
+
+	return *root ? root : NULL;
+}
+
 static void get_git_tracked(const char *path)
 {
 #define GIT_DOTFILES "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\""
@@ -7782,8 +7808,10 @@ static void show_help(const char *path)
 	"1NAVIGATION\n"
 	       "9Up k  Prev%14PgUp ^U  Page up\n"
 	       "9Dn j  Next%14PgDn ^D  Page down\n"
-	       "9Lt h  Parent%12~ ` @ -  ~, /, start, prev\n"
-	   "5Ret Rt l  Open, archive: l o x m%02'  First file/match\n"
+	       "9Lt h  Parent%14~ ` ^  HOME, /, git root\n"
+		  "0%37@ -  Start dir, last dir\n"
+	   "5Ret Rt l  Open%20'  First file/match\n"
+		  "0%15Archive: l o x m\n"
 	       "9g ^A  Top%21J  Jump to entry/offset\n"
 	       "9G ^E  End%20^J  Toggle auto-advance on open\n"
 		  "c.  Toggle hidden%11d  Detail mode toggle\n"
@@ -11053,14 +11081,16 @@ nochange:
 		case SEL_CDHOME: // fallthrough
 		case SEL_CDBEGIN: // fallthrough
 		case SEL_CDLAST: // fallthrough
-		case SEL_CDROOT:
+		case SEL_CDROOT: // fallthrough
+		case SEL_CDGITROOT:
 			dir = (sel == SEL_CDHOME) ? home
 				: ((sel == SEL_CDBEGIN) ? ipath
 				: ((sel == SEL_CDLAST) ? lastdir
-				: "/" /* SEL_CDROOT */));
+				: ((sel == SEL_CDGITROOT) ? get_git_root(path, newpath)
+				: "/" /* SEL_CDROOT */)));
 
 			if (!dir || !*dir) {
-				printwait(messages[MSG_NOT_SET], &presel);
+				printwait(messages[sel == SEL_CDGITROOT ? MSG_NO_GITROOT : MSG_NOT_SET], &presel);
 				goto nochange;
 			}
 
@@ -11078,8 +11108,9 @@ nochange:
 				goto msgwait_nochange;
 			}
 
-			/* SEL_CDLAST: dir pointing to lastdir */
-			xstrsncpy(newpath, dir, PATH_MAX); // fallthrough
+			/* SEL_CDLAST: dir pointing to lastdir; SEL_CDGITROOT: already in newpath */
+			if (dir != newpath)
+				xstrsncpy(newpath, dir, PATH_MAX); // fallthrough
 		case SEL_BMOPEN:
 			if (sel == SEL_BMOPEN) {
 				r = (int)handle_bookmark(mark, newpath);
