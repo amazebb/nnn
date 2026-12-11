@@ -7728,6 +7728,33 @@ static void plugdesc(const char *name, char *desc, size_t size)
 	fclose(f);
 }
 
+/* scandir() filter: an executable script in the plugins folder that no key runs */
+static int unbound_plugin(const struct dirent *dp)
+{
+	const char *name = dp->d_name;
+	char file[PATH_MAX];
+	struct stat sb;
+
+	if (*name == '.')
+		return FALSE;
+
+	for (uchar_t i = 0; i < maxplug && plug && plug[i].key; ++i) {
+		const char *bound = pluginstr + plug[i].off;
+
+		if (!xstrcmp(bound + (*bound == '-'), name))
+			return FALSE;
+	}
+
+	mkpath(plgpath, name, file);
+	return !stat(file, &sb) && S_ISREG(sb.st_mode) && !access(file, X_OK);
+}
+
+/* One row of the plugin popup; a name without a description is not padded */
+static void plug_row(FILE *f, const char *key, int width, const char *name, const char *desc)
+{
+	fprintf(f, " %-3s  %-*s  %s\n", key, *desc ? width : 0, name, desc);
+}
+
 /* Lists the plugin keys, their plugins and descriptions in a floating window; returns the key pressed */
 static int pick_plugkey(void)
 {
@@ -7738,19 +7765,34 @@ static int pick_plugkey(void)
 	if (!f)
 		return ESC;
 
-	int width = 0;
+	struct dirent **names = NULL; /* The plugins without a key */
+	int n = scandir(plgpath, &names, unbound_plugin, alphasort), width = sizeof("PLUGIN") - 1;
 
+	for (int i = 0; i < n; ++i)
+		width = MAX(width, (int)xstrlen(names[i]->d_name));
 	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i)
 		width = MAX(width, (int)xstrlen(pluginstr + plug[i].off));
 
+	plug_row(f, "KEY", width, "PLUGIN", "DESCRIPTION");
+	plug_row(f, ";", width, "", "Quick Look of the hovered file (macOS)");
+	plug_row(f, "?", width, "", "Available plugins (online catalog)");
+
 	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i) {
-		const char *name = pluginstr + plug[i].off;
+		const char *name = pluginstr + plug[i].off, key[] = {(char)plug[i].key, '\0'};
 		char desc[128];
 
 		plugdesc(name, desc, sizeof(desc));
-		fprintf(f, " %c: %-*s  %s\n", (char)plug[i].key, *desc ? width : 0, name, desc);
+		plug_row(f, key, width, name, desc);
 	}
-	fprintf(f, "\n ;: Quick Look of the hovered file (macOS)\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
+	for (int i = 0; i < n; ++i) {
+		char desc[128];
+
+		plugdesc(names[i]->d_name, desc, sizeof(desc));
+		plug_row(f, "", width, names[i]->d_name, desc);
+		free(names[i]);
+	}
+	free(names);
+	fprintf(f, "\n Enter: browse the plugins folder to pick one\n");
 	fclose(f);
 
 	fw_key = ESC;
@@ -7765,6 +7807,15 @@ static int pick_plugkey(void)
 	return fw_key;
 }
 
+/* By key, a before A before b; a repeated key keeps its order, as the first one wins */
+static int plugcmp(const void *va, const void *vb)
+{
+	const kv *a = va, *b = vb;
+	int d = ((tolower(a->key) << 1) + !!isupper(a->key)) - ((tolower(b->key) << 1) + !!isupper(b->key));
+
+	return d ? d : (int)a->off - (int)b->off;
+}
+
 static bool lazy_parse_plug(void)
 {
 	if (!g_state.plugparsed) {
@@ -7773,6 +7824,8 @@ static bool lazy_parse_plug(void)
 			printwait(env_cfg[NNN_PLUG], NULL);
 			return FALSE;
 		}
+		if (plug)
+			qsort(plug, maxplug, sizeof(*plug), plugcmp);
 	}
 	return TRUE;
 }
