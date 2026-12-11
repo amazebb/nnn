@@ -7898,7 +7898,7 @@ static void show_help(const char *path)
 	       "9x ^X  Delete or trash%09S  Listed sel size\n"
 		  "cX  Delete (rm -rf)%07Esc  Send to FIFO\n"
 		  "cD  Dir disk usage\n"
-		  "cC  Copy name%15^B Copy path\n"
+		  "cC  Copy name%15^B  Copy path\n"
 		  "b;;  Quick Look (macOS)\n"
 	"0\n"
 	"1MISC\n"
@@ -7924,19 +7924,49 @@ static void show_help(const char *path)
 	if (prog)
 		get_output(prog, NULL, NULL, fd, FALSE);
 
-	bool hex = true;
-	const char *end = helpstr + sizeof(helpstr) - 1;
+	/* Only less is known to render bold and underline; other pagers get plain text */
+	const char *pbase = strrchr(pager, '/');
+	bool isless = !strcmp(pbase ? pbase + 1 : pager, "less");
+	const char *bold = isless ? "\033[1m" : "", *head = isless ? "\033[1;4m" : "";
+	const char *sgr0 = isless ? "\033[0m" : "";
+
+	bool hex = true, cell = false; /* cell: at the start of a "key  action" column */
+	const char *end = helpstr + sizeof(helpstr) - 1, *keyend = NULL;
 
 	for (const char *s = helpstr; s < end; ++s) {
 		if (hex) {
 			for (int k = 0, n = xchartohex(*s); k < n; ++k)
 				fputc(' ', f);
+
+			/* Section headings are the lines in capitals */
+			const char *p = s + 1;
+
+			while (isupper((uchar_t)*p) || *p == ' ' || *p == '&')
+				++p;
+			if (p > s + 1 && *p == '\n') {
+				fprintf(f, "%s%.*s%s", head, (int)(p - s - 1), s + 1, sgr0);
+				s = p - 1;
+				hex = false;
+				continue;
+			}
+			cell = true;
 		} else if (*s == '%') {
 			int n = ((s[1] - '0') * 10) + (s[2] - '0');
 			for (int k = 0; k < n; ++k)
 				fputc(' ', f);
 			s += 2;
+			cell = true;
 		} else {
+			if (cell) { /* The key is the text up to two spaces */
+				cell = false;
+				keyend = strstr(s, "  ");
+				if (keyend && memchr(s, '%', keyend - s) == NULL && memchr(s, '\n', keyend - s) == NULL)
+					fputs(bold, f);
+				else
+					keyend = NULL;
+			}
+			if (s == keyend)
+				fputs(sgr0, f);
 			fputc(*s, f);
 		}
 		hex = (*s == '\n');
@@ -7947,7 +7977,7 @@ static void show_help(const char *path)
 		fprintf(f, "\nSESSION: %s\n", curssn);
 #endif
 
-	fprintf(f, "\nCONTEXTS\n");
+	fprintf(f, "\n%sCONTEXTS%s\n", head, sgr0);
 	for (uchar_t i = 0; i < CTX_MAX; ++i)
 		if (g_ctx[i].c_cfg.ctxactive)
 			fprintf(f, " %u%c %s\n", i + 1, (cfg.curctx == i) ? '*' : ' ', g_ctx[i].c_path);
@@ -7963,7 +7993,7 @@ static void show_help(const char *path)
 #endif
 
 	if (bookmark || mark) {
-		fprintf(f, "BOOKMARKS\n");
+		fprintf(f, "%sBOOKMARKS%s\n", head, sgr0);
 		printkv(bookmark, f, maxbm, NNN_BMS);
 		if (mark)
 			fprintf(f, " ,: %s\n", mark);
@@ -7972,7 +8002,7 @@ static void show_help(const char *path)
 
 	lazy_parse_plug();
 	if (plug) {
-		fprintf(f, "PLUGIN KEYS\n");
+		fprintf(f, "%sPLUGIN KEYS%s\n", head, sgr0);
 		printkv(plug, f, maxplug, NNN_PLUG);
 		fprintf(f, "\n");
 	}
@@ -7990,10 +8020,8 @@ static void show_help(const char *path)
 	fclose(f); // also closes fd
 
 	/* less would show the temp file path in its prompt; give it a plain one instead */
-	const char *pbase = strrchr(pager, '/');
-
-	if (!strcmp(pbase ? pbase + 1 : pager, "less"))
-		spawn(pager, "-PHelp - q closes", g_tmpfpath, NULL, F_CLI | F_TTY);
+	if (isless)
+		spawn(pager, "-R", "-P[/] Search [q] Close", g_tmpfpath, F_CLI | F_TTY);
 	else
 		spawn(pager, g_tmpfpath, NULL, NULL, F_CLI | F_TTY);
 	unlink(g_tmpfpath);
