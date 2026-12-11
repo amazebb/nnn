@@ -195,22 +195,22 @@ is inserted.
 .Ss Misc
 .Bd -literal
 
- Key    | Function
-_______ + ___________________________________________
- ;      | List the plugins and run one by its key; ;; is Quick Look
- Alt+;  | Select a plugin from a menu
- =      | Launch a GUI application
- ! , ^] | Spawn a shell in the current directory
- ]      | Command prompt
- c      | Connect to a remote host over SSHFS
- u      | Unmount a remote host or archive
- t, ^T  | Sort toggles (see SORTING)
- T      | Set the time type: access, change, modified
- s      | Manage sessions
- 0      | Lock the terminal
- ^L     | Redraw the screen
- ?      | Show help and configuration
-_______ + ___________________________________________
+ Key     | Function
+________ + ___________________________________________
+ ;       | List the plugins and run one by its key; ;; is Quick Look
+ Alt+key | Run that plugin without the popup
+ =       | Launch a GUI application
+ ! , ^]  | Spawn a shell in the current directory
+ ]       | Command prompt
+ c       | Connect to a remote host over SSHFS
+ u       | Unmount a remote host or archive
+ t, ^T   | Sort toggles (see SORTING)
+ T       | Set the time type: access, change, modified
+ s       | Manage sessions
+ 0       | Lock the terminal
+ ^L      | Redraw the screen
+ ?       | Show help and configuration
+________ + ___________________________________________
 .Ed
 .Pp
 On macOS, \fB;;\fR (the plugin key twice) opens the hovered file in Quick Look (\fBqlmanage\~-p\fR) and
