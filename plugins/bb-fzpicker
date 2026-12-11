@@ -1,0 +1,29 @@
+#!/usr/bin/env sh
+
+# Description: Fuzzy find a file below the current directory; Enter shows it in its folder, Ctrl+O opens it
+#
+# Lists the files in fzf (fd if installed, which also honours .gitignore, else find; hidden files are left out). Enter goes to the file's folder with the file hovered, Ctrl+O opens it with $NNN_OPENER (else open or xdg-open) and stays in the current folder.
+
+[ -p "$NNN_PIPE" ] || { echo "bb-fzpicker: run this as an nnn plugin" >&2; exit 1; }
+command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }
+
+if command -v fd >/dev/null; then
+	list() { fd --type f --color never; }
+else
+	list() { find . \( -name '.?*' -prune \) -o -type f -print | sed 's|^\./||'; }
+fi
+
+out=$(list | fzf --expect=ctrl-o --header='Enter: go to folder, Ctrl+O: open') || exit 0
+key=$(printf '%s\n' "$out" | sed -n 1p)
+file=$(printf '%s\n' "$out" | sed -n 2p)
+[ -n "$file" ] || exit 0
+
+case $key in
+ctrl-o)
+	# Not via the pipe: its 'o' goes to the file's folder first, and this stays where it is
+	if [ -n "$NNN_OPENER" ]; then opener=$NNN_OPENER
+	elif [ "$(uname)" = Darwin ]; then opener=open
+	else opener=xdg-open; fi
+	"$opener" "$PWD/$file" ;;
+*) printf '0c%s/%s' "$PWD" "$file" >"$NNN_PIPE" ;;
+esac
