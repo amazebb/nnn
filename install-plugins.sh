@@ -27,7 +27,6 @@ preview-tui
 .ghostty/preview-ghostty-close.applescript
 .ghostty/preview-ghostty-run.sh
 .ghostty/preview-ghostty-split.applescript
-fzplug
 bb-z
 bb-dups
 bb-ip
