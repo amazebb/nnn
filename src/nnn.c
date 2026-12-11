@@ -456,8 +456,6 @@ typedef struct {
 	uint_t pluginit   : 1;  /* Plugin framework initialized */
 	uint_t prstssn    : 1;  /* Persistent session */
 	uint_t rangesel   : 1;  /* Range selection on */
-	uint_t runctx     : 3;  /* The context in which plugin is to be run */
-	uint_t runplugin  : 1;  /* Choose plugin mode */
 	uint_t selbm      : 1;  /* Select a bookmark from bookmarks directory */
 	uint_t selmode    : 1;  /* Set when selecting files */
 	uint_t stayonsel  : 1;  /* Disable auto-advance on selection */
@@ -2097,7 +2095,8 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 static bool fw_yesno; /* y confirms (returns TRUE); n/q/Esc returns FALSE */
 static const char *fw_title; /* Optional title on the top border of non-per-file popups */
 static const char *fw_yes_label; /* Footer label of the y entry */
-static bool fw_pick; /* Any key other than a scroll key closes the popup and is returned in fw_key */
+static bool fw_pick; /* Arrows move the highlighted row; another key closes the popup and is returned in fw_key */
+static int fw_sel; /* The highlighted content line; line 0 is a header */
 static wint_t fw_key;
 
 /* Lists the selection in a floating window; returns 'y' to proceed, else 'n' */
@@ -6974,6 +6973,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 
 	/* Display content with scrolling */
 	int max_lines = win_height - 3; /* Account for border and help line */
+	int shown = max_lines - 1; /* Content starts on the third row */
 	int max_display_width = win_width - 2; /* Account for border */
 	int scroll_offset = 0;
 	int hscroll_offset = 0; /* Horizontal scroll offset */
@@ -7006,6 +7006,12 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			getyx(win, ret, x); // ret is used as a dummy
 			waddnstr(win, pdents[cur].name, max_display_width - x - 1);
 			waddch(win, ' ');
+		}
+
+		if (fw_pick) { /* Keep the highlighted row in view */
+			fw_sel = MAX(1, MIN(fw_sel, line_count - 1));
+			scroll_offset = MIN(scroll_offset, fw_sel - 1);
+			scroll_offset = MAX(scroll_offset, fw_sel - shown + 1);
 		}
 
 		/* Skip to scroll offset */
@@ -7049,11 +7055,15 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			}
 		}
 
+		if (fw_pick)
+			mvwchgat(win, 2 + fw_sel - scroll_offset, 1, max_display_width, A_REVERSE,
+				 (short)(cfg.curctx + 1), NULL);
+
 		/* Show vertical scroll indicators if needed */
-		if (line_count > max_lines) {
+		if (line_count > shown) {
 			if (scroll_offset > 0)
 				mvwaddstr(win, 1, win_width - 2, FW_UP);
-			if (scroll_offset + max_lines < line_count)
+			if (scroll_offset + shown < line_count)
 				mvwaddstr(win, max_lines, win_width - 2, FW_DOWN);
 		}
 
@@ -7081,11 +7091,25 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			continue;
 
 		if (fw_pick) {
-			bool scroll = ret == KEY_CODE_YES && (ch == KEY_UP || ch == KEY_DOWN || ch == KEY_LEFT
-				      || ch == KEY_RIGHT || ch == KEY_PPAGE || ch == KEY_NPAGE
-				      || ch == KEY_HOME || ch == KEY_END);
+			int step = 0;
 
-			if (!scroll) {
+			if (ret == KEY_CODE_YES) {
+				switch (ch) {
+				case KEY_UP: step = -1; break;
+				case KEY_DOWN: step = 1; break;
+				case KEY_PPAGE: step = -max_lines; break;
+				case KEY_NPAGE: step = max_lines; break;
+				case KEY_HOME: step = -line_count; break;
+				case KEY_END: step = line_count; break;
+				}
+			}
+
+			if (step) {
+				fw_sel += step; /* Clamped when drawn */
+				continue;
+			}
+
+			if (ret != KEY_CODE_YES || (ch != KEY_LEFT && ch != KEY_RIGHT)) {
 				if (ch == '\n' || (ret == KEY_CODE_YES && ch == KEY_ENTER))
 					fw_key = '\r';
 				else if (ret == KEY_CODE_YES) /* Resize, mouse, function keys */
@@ -7121,8 +7145,8 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			}
 			break;
 		case KEY_DOWN:
-			if (!(perfile && action && line_count <= max_lines)) {
-				if (scroll_offset + max_lines < line_count)
+			if (!(perfile && action && line_count <= shown)) {
+				if (scroll_offset + shown < line_count)
 					scroll_offset++;
 				break;
 			} /* Nothing to scroll: Down picks the next file */
@@ -7139,7 +7163,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			}
 			break;
 		case KEY_UP:
-			if (!(perfile && action && line_count <= max_lines)) {
+			if (!(perfile && action && line_count <= shown)) {
 				if (scroll_offset > 0)
 					scroll_offset--;
 				break;
@@ -7153,16 +7177,16 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			}
 			break;
 		case KEY_PPAGE:
-			scroll_offset = MAX(0, scroll_offset - max_lines);
+			scroll_offset = MAX(0, scroll_offset - shown);
 			break;
 		case KEY_NPAGE:
-			scroll_offset = MIN(line_count - max_lines, scroll_offset + max_lines);
+			scroll_offset = MAX(0, MIN(line_count - shown, scroll_offset + shown));
 			break;
 		case KEY_HOME:
 			scroll_offset = 0;
 			break;
 		case KEY_END:
-			scroll_offset = MAX(0, line_count - max_lines);
+			scroll_offset = MAX(0, line_count - shown);
 			break;
 		case KEY_LEFT:
 			if (hscroll_offset > 0)
@@ -7755,9 +7779,14 @@ static void plug_row(FILE *f, const char *key, int width, const char *name, cons
 	fprintf(f, " %-3s  %-*s  %s\n", key, *desc ? width : 0, name, desc);
 }
 
-/* Lists the plugin keys, their plugins and descriptions in a floating window; returns the key pressed */
-static int pick_plugkey(void)
+/*
+ * Lists the plugins in a floating window; returns the key pressed, or that of the row
+ * chosen with Enter. For a row without a key, returns '\r' with the plugin in picked.
+ */
+static int pick_plugkey(char *picked)
 {
+	enum { PLUG_ROW = 3 }; /* The first plugin row, after the header, ; and ? */
+	int keyed = 0;
 	char *buf = NULL;
 	size_t len = 0;
 	FILE *f = open_memstream(&buf, &len);
@@ -7777,7 +7806,7 @@ static int pick_plugkey(void)
 	plug_row(f, ";", width, "", "Quick Look of the hovered file (macOS)");
 	plug_row(f, "?", width, "", "Available plugins (online catalog)");
 
-	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i) {
+	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i, ++keyed) {
 		const char *name = pluginstr + plug[i].off, key[] = {(char)plug[i].key, '\0'};
 		char desc[128];
 
@@ -7789,22 +7818,39 @@ static int pick_plugkey(void)
 
 		plugdesc(names[i]->d_name, desc, sizeof(desc));
 		plug_row(f, "", width, names[i]->d_name, desc);
-		free(names[i]);
 	}
-	free(names);
-	fprintf(f, "\n Enter: browse the plugins folder to pick one\n");
 	fclose(f);
 
 	fw_key = ESC;
 	if (len) {
 		fw_title = "Select Plugin";
 		fw_pick = TRUE;
+		fw_sel = PLUG_ROW;
 		show_content_in_floating_window(buf, len, NULL, FALSE);
 		fw_pick = FALSE;
 		fw_title = NULL;
 	}
 	free(buf);
-	return fw_key;
+
+	int key = fw_key;
+
+	if (key == '\r') {
+		int row = fw_sel - PLUG_ROW;
+
+		if (row < 0)
+			key = (fw_sel == 1) ? ';' : '?';
+		else if (row < keyed)
+			key = (uchar_t)plug[row].key;
+		else if (row - keyed < n)
+			xstrsncpy(picked, names[row - keyed]->d_name, NAME_MAX + 1);
+		else
+			key = ESC;
+	}
+
+	for (int i = 0; i < n; ++i)
+		free(names[i]);
+	free(names);
+	return key;
 }
 
 /* By key, a before A before b; a repeated key keeps its order, as the first one wins */
@@ -10772,7 +10818,7 @@ static bool init_browse_context(char *ipath, char **path, char **lastdir, char *
 static bool browse(char *ipath, int pkey)
 {
 	alignas(max_align_t) char newpath[PATH_MAX];
-	alignas(max_align_t) char runfile[NAME_MAX + 1];
+	alignas(max_align_t) char openfile[NAME_MAX + 1];
 	char *path, *lastdir, *lastname, *dir, *tmp;
 	pEntry pent;
 	enum action sel;
@@ -10796,7 +10842,7 @@ static bool browse(char *ipath, int pkey)
 	if (!init_browse_context(ipath, &path, &lastdir, &lastname))
 		return FALSE;
 
-	newpath[0] = runfile[0] = '\0';
+	newpath[0] = openfile[0] = '\0';
 
 	presel = pkey ? ((pkey == CREATE_NEW_KEY) ? 'n' : ';') : (((cfg.filtermode
 #ifndef NOSSN
@@ -11072,7 +11118,7 @@ nochange:
 			/* Cannot descend in empty directories */
 			if (!ndents) {
 				cd = FALSE;
-				g_state.selbm = g_state.runplugin = 0;
+				g_state.selbm = 0;
 				goto begin;
 			}
 
@@ -11104,33 +11150,6 @@ nochange:
 			if (!S_ISREG(sb.st_mode)) {
 				printwait(messages[MSG_UNSUPPORTED], &presel);
 				goto nochange;
-			}
-
-			/* Handle plugin selection mode */
-			if (g_state.runplugin) {
-				g_state.runplugin = 0;
-				/* Must be in plugin dir and same context to select plugin */
-				if ((g_state.runctx == cfg.curctx) && !strcmp(path, plgpath)) {
-					endselection(FALSE);
-					/* Copy path so we can return back to earlier dir */
-					xstrsncpy(path, lastdir, PATH_MAX);
-					clearfilter();
-
-					if (chdir(path) == -1
-					    || !run_plugin(&path, pent->name, runfile, runfile,
-							   &lastname, &lastdir, NULL)) {
-						DPRINTF_S("plugin failed!");
-					}
-
-					if (g_state.picked)
-						return EXIT_SUCCESS;
-
-					if (runfile[0]) {
-						xstrsncpy(lastname, runfile, NAME_MAX + 1);
-						runfile[0] = '\0';
-					}
-					goto setwatch_begin;
-				}
 			}
 
 #ifndef NOFIFO
@@ -12049,7 +12068,7 @@ nochange:
 			lazy_parse_plug();
 			if (!pkey) {
 				do /* Esc, Enter, ; and ? are not plugin keys; any other key must be one */
-					r = pick_plugkey();
+					r = pick_plugkey(newpath);
 				while (r != ESC && r != '\r' && r != ';' && r != '?'
 				       && !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG));
 			} else {
@@ -12068,73 +12087,46 @@ nochange:
 				continue;
 			}
 
-			if (r != '\r') {
-				endselection(FALSE);
-				if (r == '?') {
-					setenv("NNN_PLUGLIST", plgpath, 1);
-					tmp = "!>\"$NNN_PLUGLIST/.pluglist\"";
-				} else
-					tmp = get_kv_val(plug, NULL, r, maxplug, NNN_PLUG);
-				if (!tmp) /* An Alt+key that is not a plugin key */
-					goto statusbar_nochange;
+			endselection(FALSE);
+			if (r == '\r') /* A plugin without a key */
+				tmp = newpath;
+			else if (r == '?') {
+				setenv("NNN_PLUGLIST", plgpath, 1);
+				tmp = "!>\"$NNN_PLUGLIST/.pluglist\"";
+			} else
+				tmp = get_kv_val(plug, NULL, r, maxplug, NNN_PLUG);
+			if (!tmp) /* An Alt+key that is not a plugin key */
+				goto statusbar_nochange;
 
-				if (tmp[0] == '-' && tmp[1]) {
-					++tmp;
-					r = FALSE; /* Do not refresh dir after completion */
-				} else
-					r = TRUE;
+			if (tmp[0] == '-' && tmp[1]) {
+				++tmp;
+				r = FALSE; /* Do not refresh dir after completion */
+			} else
+				r = TRUE;
 
-				enum action action;
+			enum action action;
 
-				do {
-					action = SEL_MAX;
+			do {
+				action = SEL_MAX;
 
-					if (!run_plugin(&path, tmp, (ndents ? pdents[cur].name : NULL), runfile,
-							&lastname, &lastdir, &action)) {
-						printwait(messages[MSG_FAILED], &presel);
-						goto nochange;
-					}
-
-					if (g_state.picked)
-						return EXIT_SUCCESS;
-				} while (handle_cur_move(action));
-
-				if (!runfile[0])
-					copycurname(lastname);
-
-				if (!r) {
-					cfg.filtermode ? presel = FILTER : statusbar(path);
-					break;
-				}
-			} else { /* 'Return/Enter' enters the plugin directory */
-				g_state.runplugin ^= 1;
-				if (!g_state.runplugin) {
-					/*
-					 * If toggled, and still in the plugin dir,
-					 * switch to original directory
-					 */
-					if (strcmp(path, plgpath) == 0) {
-						xstrsncpy(path, lastdir, PATH_MAX);
-						xstrsncpy(lastname, runfile, NAME_MAX + 1);
-						runfile[0] = '\0';
-						goto setwatch_begin;
-					}
-
-					/* Otherwise, initiate choosing plugin again */
-					g_state.runplugin = 1;
+				if (!run_plugin(&path, tmp, (ndents ? pdents[cur].name : NULL), openfile,
+						&lastname, &lastdir, &action)) {
+					printwait(messages[MSG_FAILED], &presel);
+					goto nochange;
 				}
 
-				xstrsncpy(lastdir, path, PATH_MAX);
-				xstrsncpy(path, plgpath, PATH_MAX);
-				if (ndents)
-					xstrsncpy(runfile, pdents[cur].name, NAME_MAX);
-				g_state.runctx = cfg.curctx;
-				lastname[0] = '\0';
-				clearfilter();
+				if (g_state.picked)
+					return EXIT_SUCCESS;
+			} while (handle_cur_move(action));
+
+			if (!openfile[0])
+				copycurname(lastname);
+
+			if (!r) {
+				cfg.filtermode ? presel = FILTER : statusbar(path);
+				break;
 			}
 			setdirwatch();
-			if (g_state.runplugin == 1) /* Allow filtering in plugins directory */
-				presel = FILTER;
 			goto begin;
 		case SEL_SELSIZE:
 			showselsize(path);

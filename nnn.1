@@ -234,9 +234,9 @@ tells these sizes apart, the per-entry disk usage counter is one bit smaller tha
 256 TiB (in 512 byte blocks) instead of 512 TiB.
 .Pp
 \fB;\fR opens a floating window that lists each plugin key with its plugin and the first line of the
-script\(aqs \fB# Description:\fR comment, followed by the plugins that have no key; the next key runs that plugin, \fBEsc\fR closes it and the arrows
-scroll. \fB;\fR is Quick Look, \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
-which fetches the catalog from GitHub) and \fBEnter\fR picks one from the plugins folder.
+script\(aqs \fB# Description:\fR comment, followed by the plugins that have no key; its key runs a plugin, as does \fBEnter\fR on the row
+highlighted with the arrows; \fBEsc\fR closes it. \fB;\fR is Quick Look, \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
+which fetches the catalog from GitHub).
 .Sh OPTIONS
 .Pp
 .Nm
@@ -969,7 +969,7 @@ To run a plugin directly, press \fB;\fR followed by the key.
 .It
 Alternatively, combine with \fBAlt\fR (i.e. \fBAlt+key\fR).
 .It
-To pick and run an unassigned plugin, press \fBEnter\fR at the plugin prompt.
+To run an unassigned plugin, highlight it in the \fB;\fR list and press \fBEnter\fR.
 .It
 Pressing \fB;\fR lists the keys and their plugins.
 .It
