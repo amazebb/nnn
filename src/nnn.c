@@ -6996,6 +6996,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 		wborder_set(win, WACS_VLINE, WACS_VLINE, WACS_HLINE, WACS_HLINE,
 			    &corner[0], &corner[1], &corner[2], &corner[3]);
 
+		wattron(win, A_BOLD);
 		if (!perfile && fw_title) {
 			mvwaddch(win, 0, 2, ' ');
 			waddnstr(win, fw_title, max_display_width - 4);
@@ -7013,6 +7014,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 			waddnstr(win, pdents[cur].name, max_display_width - x - 1);
 			waddch(win, ' ');
 		}
+		wattroff(win, A_BOLD);
 
 		if (fw_pick) { /* Keep the highlighted row in view */
 			fw_sel = MAX(1, MIN(fw_sel, line_count - 1));
