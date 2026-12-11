@@ -80,6 +80,7 @@
 #include <libgen.h>
 #include <limits.h>
 #ifndef NOLC
+#include <langinfo.h>
 #include <locale.h>
 #endif
 #include <pthread.h>
@@ -7855,6 +7856,20 @@ static void add_bookmark(char *path, char *newpath, int *presel)
  * in help was increasing the binary size by around a hundred bytes. This would
  * only have increased as we keep adding new options.
  */
+/* The arrow for the direction word at p in a help key, else NULL */
+static const char *help_arrow(const char *p)
+{
+	static const char * const arrows[][2] = {
+		{"Up", "\u2191"}, {"Dn", "\u2193"}, {"Lt", "\u2190"}, {"Rt", "\u2192"},
+	};
+
+	for (size_t i = 0; i < ELEMENTS(arrows); ++i)
+		if (!strncmp(p, arrows[i][0], 2) && p[2] == ' ')
+			return arrows[i][1];
+
+	return NULL;
+}
+
 static void show_help(const char *path)
 {
 	static const char helpstr[] = {
@@ -7929,9 +7944,10 @@ static void show_help(const char *path)
 	bool isless = !strcmp(pbase ? pbase + 1 : pager, "less");
 	const char *bold = isless ? "\033[1m" : "", *head = isless ? "\033[1;4m" : "";
 	const char *sgr0 = isless ? "\033[0m" : "";
+	bool utf8 = !strcmp(nl_langinfo(CODESET), "UTF-8");
 
 	bool hex = true, cell = false; /* cell: at the start of a "key  action" column */
-	const char *end = helpstr + sizeof(helpstr) - 1, *keyend = NULL;
+	const char *end = helpstr + sizeof(helpstr) - 1, *key = NULL, *keyend = NULL;
 
 	for (const char *s = helpstr; s < end; ++s) {
 		if (hex) {
@@ -7960,14 +7976,27 @@ static void show_help(const char *path)
 			if (cell) { /* The key is the text up to two spaces */
 				cell = false;
 				keyend = strstr(s, "  ");
-				if (keyend && memchr(s, '%', keyend - s) == NULL && memchr(s, '\n', keyend - s) == NULL)
+				if (keyend && memchr(s, '%', keyend - s) == NULL && memchr(s, '\n', keyend - s) == NULL) {
+					key = s;
+					/* An arrow is a column narrower than its word: pad to stay aligned */
+					for (const char *p = s; utf8 && p < keyend; ++p)
+						if ((p == s || p[-1] == ' ') && help_arrow(p))
+							fputc(' ', f);
 					fputs(bold, f);
-				else
-					keyend = NULL;
+				} else
+					key = keyend = NULL;
 			}
 			if (s == keyend)
 				fputs(sgr0, f);
-			fputc(*s, f);
+
+			const char *arrow = (utf8 && keyend && s < keyend && (s == key || s[-1] == ' '))
+					    ? help_arrow(s) : NULL;
+
+			if (arrow) {
+				fputs(arrow, f);
+				++s; /* The words are two letters */
+			} else
+				fputc(*s, f);
 		}
 		hex = (*s == '\n');
 	}
@@ -8021,7 +8050,7 @@ static void show_help(const char *path)
 
 	/* less would show the temp file path in its prompt; give it a plain one instead */
 	if (isless)
-		spawn(pager, "-R", "-P[/] Search [q] Close", g_tmpfpath, F_CLI | F_TTY);
+		spawn(pager, "-R", "-PHelp\\: [/] Search [q] Close", g_tmpfpath, F_CLI | F_TTY);
 	else
 		spawn(pager, g_tmpfpath, NULL, NULL, F_CLI | F_TTY);
 	unlink(g_tmpfpath);
