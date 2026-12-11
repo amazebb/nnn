@@ -106,6 +106,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `.` | Display | Toggle hidden files; a message shows the new state |
 | `^` | Navigation | Go to the git root (`$HOME` for dotfiles, if `~/.dotfiles` exists); press again to go back to the last directory |
 | `F` | Display | Cycle listed types: all, files only, folders only |
+| `H` | Display | Toggle the status line; messages and prompts still use the bottom line |
 | `y` | Display | Cycle the detail timestamp format: `YYYY-MM-DD HH:MM`, `DD MMM HH:MM` (`-y`), `MMM DD HH:MM` (`-Y`), `-y` with `DDD HH:MM` for today (`-Z`), no time column, and back |
 | `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
 | `I` | Display | Cycle sizes in detail mode: directories + files, files only (same as `-I`), none |

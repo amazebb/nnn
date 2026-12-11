@@ -87,6 +87,7 @@ enum action {
 	SEL_NOPERMS,
 	SEL_TIMEFMT,
 	SEL_NOCLOCK,
+	SEL_STATUSLINE,
 	SEL_NODIRSIZE,
 	SEL_STATS,
 	SEL_CHMODX,
@@ -229,6 +230,8 @@ static struct key bindings[] = {
 	{ 'y',            SEL_TIMEFMT },
 	/* Toggle the time of day (HH:MM) in the timestamp column */
 	{ 'Y',            SEL_NOCLOCK },
+	/* Toggle the status line */
+	{ 'H',            SEL_STATUSLINE },
 	/* Cycle sizes in detail mode: dirs + files, files only, none */
 	{ 'I',            SEL_NODIRSIZE },
 	/* File details */

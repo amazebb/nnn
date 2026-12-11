@@ -552,6 +552,7 @@ static char gitbranch[128];
 #define GITONLY_COLS    10
 #define FILTER_MARK     "/"
 #endif
+static bool hidestatus; /* H: leave the status line blank */
 static bool gittrack; /* Folder is tracked by the bare ~/.dotfiles repo */
 static char sshid[384]; /* "user@host" before the top line path in an ssh session; NNN_SSHID=0 disables */
 #define C_SSH (C_GIT + 6) /* +0 text (white on purple), +1 cap out (set per redraw), +2 cap in; NNN_SSHCOLOR sets the purple */
@@ -7833,6 +7834,7 @@ static void show_help(const char *path)
 		  "ci  Toggle git status%07M  Toggle permissions\n"
 		  "cy  Cycle time format%07I  Cycle sizes\n"
 		  "cY  Toggle time of day%06F  Cycle files/folders\n"
+		  "cH  Toggle status line\n"
 	"0\n"
 	"1FILES\n"
 	       "9o ^O  Open with%15n  New/link (^g pastes)\n"
@@ -9625,6 +9627,12 @@ static void statusbar(char *path)
 	char *ptr;
 	pEntry pent = &pdents[cur];
 
+	if (hidestatus) {
+		tolastln();
+		clrtoeol();
+		return;
+	}
+
 	if (!ndents) {
 		printmsg("0/0");
 		return;
@@ -11229,6 +11237,7 @@ nochange:
 		case SEL_NOPERMS: // fallthrough
 		case SEL_TIMEFMT: // fallthrough
 		case SEL_NOCLOCK: // fallthrough
+		case SEL_STATUSLINE: // fallthrough
 		case SEL_MSGDONE: // fallthrough
 		case SEL_NODIRSIZE: // fallthrough
 		case SEL_PREVIEW: // fallthrough
@@ -11320,6 +11329,9 @@ nochange:
 				continue;
 			case SEL_NOCLOCK:
 				cfg.noclock ^= 1;
+				continue;
+			case SEL_STATUSLINE:
+				hidestatus ^= 1;
 				continue;
 			case SEL_NODIRSIZE:
 				/* dirs + files -> files only -> none -> dirs + files */
