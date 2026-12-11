@@ -6923,6 +6923,12 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 		fkey[nfooter] = "y";
 		flabel[nfooter++] = fw_yes_label;
 	}
+	if (fw_pick) {
+		fkey[nfooter] = "Enter";
+		flabel[nfooter++] = "Run";
+		fkey[nfooter] = "^F";
+		flabel[nfooter++] = "Folder";
+	}
 	fkey[nfooter] = fw_yesno ? "n/q/Esc" : (fw_pick ? "Esc" : "q/Esc");
 	flabel[nfooter++] = (fw_confirm || fw_yesno) ? "Cancel" : "Close";
 	if (perfile) {
@@ -6982,7 +6988,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	bool done = FALSE, entered = FALSE;
 	bool dialog = fw_confirm || fw_yesno;
 	/* Popups with more than Close show just a ? pill until ? is pressed */
-	bool toggle = !dialog && nfooter > 1;
+	bool toggle = !dialog && !fw_pick && nfooter > 1;
 	bool hints = !toggle;
 
 	while (!done) {
@@ -7781,7 +7787,8 @@ static void plug_row(FILE *f, const char *key, int width, const char *name, cons
 
 /*
  * Lists the plugins in a floating window; returns the key pressed, or that of the row
- * chosen with Enter. For a row without a key, returns '\r' with the plugin in picked.
+ * chosen with Enter. For a row without a key, returns '\r' with the plugin in picked;
+ * Ctrl+F returns with the highlighted plugin's file, if any, in picked.
  */
 static int pick_plugkey(char *picked)
 {
@@ -7791,6 +7798,7 @@ static int pick_plugkey(char *picked)
 	size_t len = 0;
 	FILE *f = open_memstream(&buf, &len);
 
+	picked[0] = '\0';
 	if (!f)
 		return ESC;
 
@@ -7834,17 +7842,30 @@ static int pick_plugkey(char *picked)
 
 	int key = fw_key;
 
-	if (key == '\r') {
+	if (key == '\r' || key == CONTROL('F')) {
 		int row = fw_sel - PLUG_ROW;
+		const char *name = NULL; /* The highlighted plugin's file, if it is one */
 
-		if (row < 0)
-			key = (fw_sel == 1) ? ';' : '?';
-		else if (row < keyed)
-			key = (uchar_t)plug[row].key;
-		else if (row - keyed < n)
-			xstrsncpy(picked, names[row - keyed]->d_name, NAME_MAX + 1);
-		else
-			key = ESC;
+		if (row >= keyed)
+			name = (row - keyed < n) ? names[row - keyed]->d_name : NULL;
+		else if (row >= 0) {
+			name = pluginstr + plug[row].off;
+			name += (*name == '-'); /* The no-refresh flag is not part of the name */
+			if (*name == '!') /* A command, not a file */
+				name = NULL;
+		}
+
+		if (name)
+			xstrsncpy(picked, name, NAME_MAX + 1);
+
+		if (key == '\r') {
+			if (row < 0)
+				key = (fw_sel == 1) ? ';' : '?';
+			else if (row < keyed)
+				key = (uchar_t)plug[row].key;
+			else if (!name)
+				key = ESC;
+		}
 	}
 
 	for (int i = 0; i < n; ++i)
@@ -12069,7 +12090,7 @@ nochange:
 			if (!pkey) {
 				do /* Esc, Enter, ; and ? are not plugin keys; any other key must be one */
 					r = pick_plugkey(newpath);
-				while (r != ESC && r != '\r' && r != ';' && r != '?'
+				while (r != ESC && r != '\r' && r != ';' && r != '?' && r != CONTROL('F')
 				       && !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG));
 			} else {
 				r = pkey;
@@ -12085,6 +12106,14 @@ nochange:
 					quicklook(newpath);
 				}
 				continue;
+			}
+
+			if (r == CONTROL('F')) { /* Show the plugin in its folder, to inspect or edit */
+				if (chdir(plgpath) == -1)
+					goto warn_nochange;
+				cdprep(lastdir, NULL, path, plgpath) ? (presel = FILTER) : (watch = TRUE);
+				xstrsncpy(lastname, newpath, NAME_MAX + 1); /* The plugin to hover */
+				goto begin;
 			}
 
 			endselection(FALSE);
