@@ -8580,6 +8580,7 @@ static bool prompt_run(void)
 
 static bool handle_cmd(enum action sel, char *path, char *newpath)
 {
+	bool ret = FALSE;
 	endselection(FALSE);
 
 	if (sel == SEL_LAUNCH)
@@ -8587,17 +8588,19 @@ static bool handle_cmd(enum action sel, char *path, char *newpath)
 
 	setexports(path);
 
-	if (sel == SEL_PROMPT)
-		return prompt_run();
-
-	/* Set nnn nesting level */
+	/* Set nnn nesting level; LC_NNNLVL is forwarded by ssh (SendEnv LC_*) */
 	char *tmp = getenv(env_cfg[NNNLVL]);
 	int r = tmp ? atoi(tmp) : 0;
 
 	setenv(env_cfg[NNNLVL], xitoa(r + 1), 1);
-	spawn(shell, NULL, NULL, NULL, F_CLI);
+	setenv("LC_NNNLVL", xitoa(r + 1), 1);
+	if (sel == SEL_PROMPT)
+		ret = prompt_run();
+	else
+		spawn(shell, NULL, NULL, NULL, F_CLI);
 	setenv(env_cfg[NNNLVL], xitoa(r), 1);
-	return TRUE;
+	unsetenv("LC_NNNLVL");
+	return sel == SEL_PROMPT ? ret : TRUE;
 }
 
 static void dentfree(void)
