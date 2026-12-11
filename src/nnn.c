@@ -4408,12 +4408,16 @@ static void printfilterline(const char *ln)
 	const char *mode = cfg.regex ? "reg" : (cfg.fuzzy ? "fzy" : "str");
 	bool sens = (fnstrstr != &strcasestr);
 
+	/* Orange like the other prompts */
+	int pair = msgcolor ? C_MSG : 0;
+
 	tolastln();
-	pill_open();
+	pill_open_pair(pair);
 	for (; *mode; ++mode)
 		addch(sens ? toupper((uchar_t)*mode) : *mode);
 	addstr(" [/][:]");
-	pill_close();
+	pill_close_pair(pair);
+	attron_curctx(); /* The typed filter stays in the context color */
 	addstr(ln + 1);
 	clrtoeol();
 }
