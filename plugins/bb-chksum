@@ -1,0 +1,114 @@
+#!/usr/bin/env sh
+
+# Description: Create and verify checksum files
+#
+# On a checksum file (by extension) it verifies the listed files, else it hashes
+# the hovered file, directory or the selection into "<name>.<type>".
+#
+# Dependencies: find xargs awk, and rapidhash or the *sum tool of the chosen type
+#
+# Notes: names with newlines are skipped
+#
+# Shell: sh
+
+known="rapidhash md5 sha1 sha256 sha512 b3"
+selection=${NNN_SEL:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/.selection}
+tab=$(printf '\t')
+nl='
+'
+
+pause() {
+    printf "%s. Press Enter to continue" "$1"
+    read -r _
+}
+
+die() {
+    pause "$1"
+    exit 1
+}
+
+tool_for() {
+    case $1 in
+        rapidhash) tool=rapidhash ;;
+        *) tool=${1}sum ;;
+    esac
+    command -v "$tool" >/dev/null || die "$tool not found"
+}
+
+# "hash  path" or "hash <tab> path" lines to hash and path; a leading \ marks an escaped name
+parse() {
+    awk '{ esc = sub(/^\\/, ""); if (!match($0, /^[0-9a-fA-F]+(  | \*|\t)/)) next
+           hash = substr($0, 1, RLENGTH); sub(/[ \t*]+$/, "", hash); path = substr($0, RLENGTH + 1)
+           if (esc) gsub(/\\\\/, "\\", path)
+           print tolower(hash) "\t" path }'
+}
+
+verify() {
+    tool_for "${1##*.}"
+    total=0 bad=0
+    parse < "$1" > "$tmp/want"
+    while IFS="$tab" read -r want path <&3; do
+        total=$((total + 1))
+        case $path in -*) file=./$path ;; *) file=$path ;; esac
+        got=$("$tool" "$file" </dev/null | parse | cut -f1)
+        [ "$got" = "$want" ] && continue
+        bad=$((bad + 1))
+        echo "FAILED: $path"
+    done 3< "$tmp/want"
+    [ "$total" -gt 0 ] || die "No checksums in $1"
+    pause "$((total - bad)) of $total OK"
+}
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/nnn-chksum.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+
+resp=f
+if [ -s "$selection" ]; then
+    printf "work with selection (s) or current file (f) [default=f]: "
+    read -r resp
+fi
+
+if [ "$resp" = s ]; then
+    { tr '\0' '\n' < "$selection"; echo; } > "$tmp/roots"
+    out=checksum_$(date +%Y%m%d%H%M)
+else
+    [ -e "$1" ] || die "No file"
+    case " $known " in
+        *" ${1##*.} "*) [ -f "$1" ] && { verify "$1"; exit; } ;;
+    esac
+    printf '%s\n' "$1" > "$tmp/roots"
+    out=$(basename "$1")
+fi
+
+printf "%s\ntype [default=rapidhash]: " "$known"
+read -r type
+type=${type:-rapidhash}
+case " $known " in
+    *" $type "*) tool_for "$type" ;;
+    *) die "$type is not a known type" ;;
+esac
+out=$out.$type
+
+# paths relative to the current dir, so the checksum file moves with the files
+while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    root=${root#"$PWD/"}
+    case $root in -*) root=./$root ;; esac
+    find "$root" -type f ! -path "*$nl*"
+done < "$tmp/roots" > "$tmp/files"
+[ -s "$tmp/files" ] || die "No files"
+
+if [ -e "$out" ]; then
+    printf "overwrite %s? [y/n] " "$out"
+    read -r answer
+    [ "$answer" = y ] || exit 0
+fi
+
+tr '\n' '\0' < "$tmp/files" | xargs -0 "$tool" > "$tmp/raw" || die "$tool failed"
+parse < "$tmp/raw" | awk '{ i = index($0, "\t"); print substr($0, 1, i - 1) "  " substr($0, i + 1) }' > "$out"
+
+# clear the selection
+if [ "$resp" = s ] && [ -p "$NNN_PIPE" ]; then
+    printf -- - > "$NNN_PIPE"
+fi

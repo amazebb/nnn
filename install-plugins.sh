@@ -31,13 +31,13 @@ fzplug
 bb-z
 bb-dups
 bb-ip
+bb-chksum
 bb-rex
 bb-fzhist
 bb-fzgit
 getplugs
 fzcd
 fzopen
-chksum
 diffs
 '
 
