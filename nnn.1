@@ -197,8 +197,7 @@ is inserted.
 
  Key    | Function
 _______ + ___________________________________________
- ;      | Run a plugin by its key; ;; is Quick Look
- ; Tab  | List the plugin keys and their plugins
+ ;      | List the plugins and run one by its key; ;; is Quick Look
  Alt+;  | Select a plugin from a menu
  =      | Launch a GUI application
  ! , ^] | Spawn a shell in the current directory
@@ -234,11 +233,10 @@ until the directory is reloaded. To make room for the marker that
 tells these sizes apart, the per-entry disk usage counter is one bit smaller than upstream's: it holds up to
 256 TiB (in 512 byte blocks) instead of 512 TiB.
 .Pp
-At the plugin prompt (\fB;\fR), \fBTab\fR opens a floating window that lists each plugin key
-with its plugin and the first line of the script\(aqs \fB# Description:\fR comment, then returns to the prompt.
-The prompt shows \fBTab Enter ? ;\fR before your keys, and the popup explains them: \fB;\fR is Quick Look,
-\fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR, which fetches the
-catalog from GitHub) and \fBEnter\fR picks one from the plugins folder.
+\fB;\fR opens a floating window that lists each plugin key with its plugin and the first line of the
+script\(aqs \fB# Description:\fR comment; the next key runs that plugin, \fBEsc\fR closes it and the arrows
+scroll. \fB;\fR is Quick Look, \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
+which fetches the catalog from GitHub) and \fBEnter\fR picks one from the plugins folder.
 .Sh OPTIONS
 .Pp
 .Nm
@@ -515,7 +513,7 @@ ____ + ________________________
  ,   | Mark CWD
  -   | Go to last visited dir
  .   | Show hidden files
- ;   | Run a plugin by its key; Tab lists them
+ ;   | List the plugins; a key runs one
  =   | Launch a GUI application
  >   | Export file list
  @   | Visit start dir
@@ -857,7 +855,7 @@ _______________ + ________________________________ + _________________
  Applied filter | Shown in the status line         | \fBFILTERS\fR
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
- Plugin prompt  | Tab lists the plugin keys        | \fBKEYBINDS\fR
+ Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Column, branch, tracked-only view| \fBGIT STATUS\fR
  Timestamps     | Compact or off, young entries    | \fBAPPEARANCE\fR
@@ -973,7 +971,7 @@ Alternatively, combine with \fBAlt\fR (i.e. \fBAlt+key\fR).
 .It
 To pick and run an unassigned plugin, press \fBEnter\fR at the plugin prompt.
 .It
-To list the keys and their plugins, press \fBTab\fR at the plugin prompt.
+Pressing \fB;\fR lists the keys and their plugins.
 .It
 To run a plugin at startup, use the option\~\fB-P\fR followed by the plugin key.
 .El

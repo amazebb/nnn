@@ -2097,6 +2097,8 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 static bool fw_yesno; /* y confirms (returns TRUE); n/q/Esc returns FALSE */
 static const char *fw_title; /* Optional title on the top border of non-per-file popups */
 static const char *fw_yes_label; /* Footer label of the y entry */
+static bool fw_pick; /* Any key other than a scroll key closes the popup and is returned in fw_key */
+static wint_t fw_key;
 
 /* Lists the selection in a floating window; returns 'y' to proceed, else 'n' */
 static int confirm_list(bool use_trash)
@@ -6922,7 +6924,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 		fkey[nfooter] = "y";
 		flabel[nfooter++] = fw_yes_label;
 	}
-	fkey[nfooter] = fw_yesno ? "n/q/Esc" : "q/Esc";
+	fkey[nfooter] = fw_yesno ? "n/q/Esc" : (fw_pick ? "Esc" : "q/Esc");
 	flabel[nfooter++] = (fw_confirm || fw_yesno) ? "Cancel" : "Close";
 	if (perfile) {
 		fkey[nfooter] = "n/j";
@@ -7077,6 +7079,22 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 		ret = get_wch(&ch);
 		if (ret == ERR)
 			continue;
+
+		if (fw_pick) {
+			bool scroll = ret == KEY_CODE_YES && (ch == KEY_UP || ch == KEY_DOWN || ch == KEY_LEFT
+				      || ch == KEY_RIGHT || ch == KEY_PPAGE || ch == KEY_NPAGE
+				      || ch == KEY_HOME || ch == KEY_END);
+
+			if (!scroll) {
+				if (ch == '\n' || (ret == KEY_CODE_YES && ch == KEY_ENTER))
+					fw_key = '\r';
+				else if (ret == KEY_CODE_YES) /* Resize, mouse, function keys */
+					fw_key = ESC;
+				else
+					fw_key = ch;
+				break;
+			}
+		}
 
 		switch (ch) {
 		case 'q':
@@ -7710,15 +7728,15 @@ static void plugdesc(const char *name, char *desc, size_t size)
 	fclose(f);
 }
 
-/* Lists the plugin keys, their plugins and descriptions in a floating window */
-static void show_plugkeys(void)
+/* Lists the plugin keys, their plugins and descriptions in a floating window; returns the key pressed */
+static int pick_plugkey(void)
 {
 	char *buf = NULL;
 	size_t len = 0;
 	FILE *f = open_memstream(&buf, &len);
 
 	if (!f)
-		return;
+		return ESC;
 
 	int width = 0;
 
@@ -7732,15 +7750,19 @@ static void show_plugkeys(void)
 		plugdesc(name, desc, sizeof(desc));
 		fprintf(f, " %c: %-*s  %s\n", (char)plug[i].key, *desc ? width : 0, name, desc);
 	}
-	fprintf(f, "\n Tab: this list\n ;: Quick Look of the hovered file (macOS)\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
+	fprintf(f, "\n ;: Quick Look of the hovered file (macOS)\n ?: available plugins (online catalog)\n Enter: browse the plugins folder to pick one\n");
 	fclose(f);
 
+	fw_key = ESC;
 	if (len) {
-		fw_title = "Plugin keys";
+		fw_title = "Select Plugin";
+		fw_pick = TRUE;
 		show_content_in_floating_window(buf, len, NULL, FALSE);
+		fw_pick = FALSE;
 		fw_title = NULL;
 	}
 	free(buf);
+	return fw_key;
 }
 
 static bool lazy_parse_plug(void)
@@ -11973,18 +11995,10 @@ nochange:
 
 			lazy_parse_plug();
 			if (!pkey) {
-				for (;;) {
-					r = get_kv_input(plug, " Tab Enter ? ;", maxplug);
-					if (r == '\t' && plug) { /* Tab lists the plugin keys */
-						show_plugkeys();
-						continue;
-					}
-
-					/* Esc, Enter, ; and ? are not plugin keys; any other key must be one */
-					if (r == ESC || r == '\r' || r == ';' || r == '?'
-					    || get_kv_val(plug, NULL, r, maxplug, NNN_PLUG))
-						break;
-				}
+				do /* Esc, Enter, ; and ? are not plugin keys; any other key must be one */
+					r = pick_plugkey();
+				while (r != ESC && r != '\r' && r != ';' && r != '?'
+				       && !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG));
 			} else {
 				r = pkey;
 				pkey = '\0';
