@@ -840,6 +840,10 @@ It is shown whenever the status column is on, so \fB-G\fR and \fBi\fR turn it on
 \fBNNN_GITBRANCH=0\fR hides it.
 .Pp
 Inside \fB$HOME\fR it works with a bare dotfiles repository.
+.Pp
+Switching back to \fBnnn\fR from another pane or application reloads the listing, as \fB^L\fR does,
+unless a filter is applied or \fBD\fR totals show. The terminal has to report focus; \fBtmux\fR needs
+\fBfocus-events on\fR.
 .Sh CHANGES
 This is the amazebb fork of nnn. Everything upstream does still works; the fork adds
 the following:
@@ -863,6 +867,7 @@ _______________ + ________________________________ + _________________
  Listed types   | F lists only files or folders    | \fBKEYBINDS\fR
  Git root       | ^ goes to the work tree root     | \fBKEYBINDS\fR
  Status toggle  | H hides or shows the status line | \fBKEYBINDS\fR
+ Focus          | Reload on switching back to nnn  | \fBGIT STATUS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR

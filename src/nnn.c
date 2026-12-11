@@ -198,6 +198,12 @@
 #define CASE            ':'
 #define MSGWAIT         '$'
 #define MSGDONE         (KEY_MAX + 1) /* A display toggle's message timed out: redraw, keep the entries */
+
+/* Terminal focus reports (DEC mode 1004), asked for only while the main view waits for a key */
+#define KEY_FOCUS_GAINED (KEY_MAX + 1000) /* Clear of the codes ncurses gives terminfo keys */
+#define KEY_FOCUS_LOST   (KEY_MAX + 1001)
+#define FOCUS_REPORT_ON  "\033[?1004h"
+#define FOCUS_REPORT_OFF "\033[?1004l"
 #define SELECT          ' '
 #ifdef NERD
 #define PROMPT_MARK     " \xe2\x9d\xaf " /* U+276F */
@@ -1104,6 +1110,7 @@ static inline bool selforparent(const char *path);
 static void dirwalk(char *path, int entnum, bool mountpoint, bool no_aggregate);
 static void spawn_sh_exec(char *cmd);
 static void move_cursor_next(void);
+static void focus_report(const char *mode);
 
 /* Functions */
 
@@ -1116,6 +1123,7 @@ static void sigint_handler(int sig)
 static void clean_exit_sighandler(int sig)
 {
 	(void) sig;
+	focus_report(FOCUS_REPORT_OFF);
 	exitcurses();
 	/* This triggers cleanup() thanks to atexit() */
 	exit(EXIT_SUCCESS);
@@ -2833,6 +2841,10 @@ static bool initcurses(void *oldmask)
 	nonl();
 	//intrflush(stdscr, FALSE);
 	keypad(stdscr, TRUE);
+#ifdef NCURSES_VERSION
+	define_key("\033[I", KEY_FOCUS_GAINED);
+	define_key("\033[O", KEY_FOCUS_LOST);
+#endif
 #ifndef NOMOUSE
 #if NCURSES_MOUSE_VERSION <= 1
 	mousemask(BUTTON1_PRESSED | BUTTON1_DOUBLE_CLICKED | BUTTON2_PRESSED | BUTTON3_PRESSED
@@ -4231,8 +4243,27 @@ static inline int handle_event(void)
 static bool noticeredraw; /* The pending message belongs to a display toggle (. I M) */
 static bool noticelong; /* Keep the pending message up for 2s (. i I) */
 
+static void focus_report(const char *mode)
+{
+	/* The picker draws on stderr */
+	ssize_t r = write(g_state.picker ? STDERR_FILENO : STDOUT_FILENO, mode, xstrlen(mode));
+
+	(void)r;
+}
+
+/* A reload would drop the totals D calculated */
+static bool has_dusz(void)
+{
+	for (int r = 0; r < ndents; ++r)
+		if (pdents[r].dusz)
+			return TRUE;
+
+	return FALSE;
+}
+
 static int nextsel(int presel)
 {
+	static bool focuslost;
 	wint_t c = presel;
 	bool redrawonly = noticeredraw;
 	bool longwait = noticelong;
@@ -4245,7 +4276,9 @@ static int nextsel(int presel)
 try_quit:
 		if (longwait)
 			timeout(2000);
+		focus_report(FOCUS_REPORT_ON);
 		i = get_wch(&c);
+		focus_report(FOCUS_REPORT_OFF);
 		if (longwait) {
 			longwait = FALSE;
 			settimeout();
@@ -4289,6 +4322,18 @@ try_quit:
 		else if (c == FILTER || c == CONTROL('L'))
 			/* Clear previous filter when manually starting */
 			clearfilter();
+
+		/*
+		 * Back from another pane or app, where files or git state may have changed: reload.
+		 * Only after a loss, as some terminals report focus as soon as it is asked for.
+		 */
+		if (i == KEY_CODE_YES && c == KEY_FOCUS_LOST)
+			focuslost = TRUE;
+		else if (i == KEY_CODE_YES && c == KEY_FOCUS_GAINED && focuslost) {
+			focuslost = FALSE;
+			if (!cfg.blkorder && !filterset() && !has_dusz())
+				c = handle_event();
+		}
 	}
 
 	if (i == ERR) {
