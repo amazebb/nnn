@@ -879,6 +879,7 @@ _______________ + ________________________________ + _________________
  SSH            | user@host before the top path    | \fBENVIRONMENT\fR
  Hidden (macOS) | . also hides Finder-hidden      | \fBKEYBINDS\fR
  Trash (macOS)  | ^X uses /usr/bin/trash           | \fBENVIRONMENT\fR
+ Finder (macOS) | ;s jumps to sidebar favorites   | \fBCHANGES\fR
 _______________ + ________________________________ + _________________
 .Ed
 .Pp
@@ -886,6 +887,8 @@ Plugins added by the fork live in the \fBplugins\fR folder of the repository nex
 \fBinstall-plugins.sh\fR copies the ones in use to \fB~/.config/nnn/plugins\fR (\fB-c\fR empties the folder first). Bind them to keys with \fBNNN_PLUG\fR:
 .br
 - \fBamazebb/z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
+.br
+- \fBamazebb/finder\fR jumps to a Finder sidebar favorite picked in \fBfzf\fR (macOS)
 .br
 - \fBamazebb/rex\fR lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
 \fB^N\fR creates (needs \fBrex\fR and \fBjq\fR)

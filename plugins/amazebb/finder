@@ -1,0 +1,42 @@
+#!/usr/bin/env sh
+
+# Description: Jump to a Finder sidebar favorite picked from a list (macOS)
+
+[ -p "$NNN_PIPE" ] || { echo "amazebb/finder: run this as an nnn plugin" >&2; exit 1; }
+command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }
+
+# 768: resolve bookmarks without UI and without mounting volumes
+list=$(osascript -l JavaScript <<'EOF'
+ObjC.import("Foundation");
+var file = $("~/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.FavoriteItems.sfl3").stringByExpandingTildeInPath;
+var items = $.NSKeyedUnarchiver.unarchiveObjectWithData($.NSData.dataWithContentsOfFile(file)).objectForKey("items");
+var out = [];
+for (var i = 0; i < items.count; i++) {
+	var url = $.NSURL.URLByResolvingBookmarkDataOptionsRelativeToURLBookmarkDataIsStaleError(
+		items.objectAtIndex(i).objectForKey("Bookmark"), 768, $(), null, null);
+	if (!url.isNil())
+		out.push(ObjC.unwrap($.NSFileManager.defaultManager.displayNameAtPath(url.path)) + "\t" + ObjC.unwrap(url.path));
+}
+out.join("\n");
+EOF
+) || { printf 'cannot read the Finder favorites. Press Enter ' >&2; read -r _; exit 1; }
+
+# Each line is "Finder name<TAB>path<TAB>full path"; entries that are not directories are dropped.
+# ctrl+t switches the list between the first two
+tab=$(printf '\t')
+line=$(printf '%s\n' "$list" | while IFS=$tab read -r name d; do
+	[ -d "$d" ] || continue
+	case $d in (*.cannedSearch | *.savedSearch) continue ;; esac
+	case $d in
+	("$HOME") short='~' ;;
+	("$HOME"/*) short="~${d#"$HOME"}" ;;
+	(*) short=$d ;;
+	esac
+	printf '%s\t%s\t%s\n' "$name" "$short" "$d"
+done | fzf --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites ' \
+	--prompt='Favorite> ' --input-border --input-label=' ^T: paths ' \
+	--list-border --bind='focus:transform-list-label:printf " %s " {2}' \
+	--bind='ctrl-t:transform:[ "$FZF_WITH_NTH" = 2 ] &&
+		echo "change-with-nth(1)+change-input-label( ^T: paths )" ||
+		echo "change-with-nth(2)+change-input-label( ^T: names )"') || exit 0
+printf '0c%s' "${line##*"$tab"}" >"$NNN_PIPE"
