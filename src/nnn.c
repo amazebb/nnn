@@ -7835,6 +7835,14 @@ static int unbound_plugins(char ***list)
 	return n;
 }
 
+/* A plugin's name in the popup: without its sub-folder (a command keeps its text) */
+static const char *plugshown(const char *name)
+{
+	const char *base = strrchr(name, '/');
+
+	return (!base || *name == '!' || (*name == '-' && name[1] == '!')) ? name : base + 1;
+}
+
 /* One row of the plugin popup; a name without a description is not padded */
 static void plug_row(FILE *f, const char *key, int width, const char *name, const char *desc)
 {
@@ -7862,9 +7870,9 @@ static int pick_plugkey(char *picked)
 	int n = unbound_plugins(&names), width = sizeof("PLUGIN") - 1;
 
 	for (int i = 0; i < n; ++i)
-		width = MAX(width, (int)xstrlen(names[i]));
+		width = MAX(width, (int)xstrlen(plugshown(names[i])));
 	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i)
-		width = MAX(width, (int)xstrlen(pluginstr + plug[i].off));
+		width = MAX(width, (int)xstrlen(plugshown(pluginstr + plug[i].off)));
 
 	plug_row(f, "KEY", width, "PLUGIN", "DESCRIPTION");
 	plug_row(f, ";", width, "", "Quick Look of the hovered file (macOS)");
@@ -7875,13 +7883,13 @@ static int pick_plugkey(char *picked)
 		char desc[128];
 
 		plugdesc(name, desc, sizeof(desc));
-		plug_row(f, key, width, name, desc);
+		plug_row(f, key, width, plugshown(name), desc);
 	}
 	for (int i = 0; i < n; ++i) {
 		char desc[128];
 
 		plugdesc(names[i], desc, sizeof(desc));
-		plug_row(f, "", width, names[i], desc);
+		plug_row(f, "", width, plugshown(names[i]), desc);
 	}
 	fclose(f);
 
