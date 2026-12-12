@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 
-# Description: Jump to a Finder sidebar favorite picked from a list (macOS)
+# Description: Jump to a Finder sidebar favorite or a volume picked from a list (macOS)
 
 [ -p "$NNN_PIPE" ] || { echo "amazebb/finder: run this as an nnn plugin" >&2; exit 1; }
 command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }
@@ -24,7 +24,13 @@ EOF
 # Each line is "Finder name<TAB>path<TAB>full path"; entries that are not directories are dropped.
 # ctrl+t switches the list between the first two
 tab=$(printf '\t')
-line=$(printf '%s\n' "$list" | while IFS=$tab read -r name d; do
+# Mounted volumes follow the favorites
+line=$({
+	printf '%s\n' "$list"
+	for v in /Volumes/*; do
+		printf '%s\t%s\n' "$v" "$v"
+	done
+} | while IFS=$tab read -r name d; do
 	[ -d "$d" ] || continue
 	case $d in (*.cannedSearch | *.savedSearch) continue ;; esac
 	case $d in
