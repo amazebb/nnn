@@ -9201,6 +9201,12 @@ static int dentfill(char *path, struct entry **ppdents)
 				entflags = SYM_ORPHAN;
 		}
 
+#ifdef __APPLE__
+		/* Finder-hidden files (e.g. ~/Library) follow the hidden toggle like dotfiles */
+		if (!cfg.showhidden && !cfg.gitonly && (sb.st_flags & UF_HIDDEN))
+			continue;
+#endif
+
 		if (ndents == total_dents) {
 			if (cfg.blkorder) {
 				pthread_mutex_lock(&running_mutex);
