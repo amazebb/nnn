@@ -4,7 +4,7 @@
 #
 # Lists the files in fzf (fd if installed, which also honours .gitignore, else find; hidden files are left out). Enter goes to the file's folder with the file hovered, Ctrl+O opens it with $NNN_OPENER (else open or xdg-open) and stays in the current folder.
 
-[ -p "$NNN_PIPE" ] || { echo "bb-fzpicker: run this as an nnn plugin" >&2; exit 1; }
+[ -p "$NNN_PIPE" ] || { echo "amazebb/fzpicker: run this as an nnn plugin" >&2; exit 1; }
 command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }
 
 if command -v fd >/dev/null; then

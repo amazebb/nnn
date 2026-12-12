@@ -57,7 +57,7 @@
 #
 #     $ NNN_FIFO=/tmp/nnn.fifo nnn
 #
-#   Then launch the `bb-preview-tui` plugin in `nnn`.
+#   Then launch the `amazebb/preview-tui` plugin in `nnn`.
 #
 #   If you provide the same NNN_FIFO to all nnn instances, there will be a
 #   single common preview window. If you provide different FIFO path (e.g.
@@ -92,8 +92,8 @@
 #
 #   When specifying a different terminal, additional arguments are supported. In particular, you can
 #   append a specific title to the terminal and set it to "nofocus" in your WM config.
-#   E.g for alacritty and i3, you can set $NNN_TERMINAL to 'alacritty --title bb-preview-tui' and add
-#   'no_focus [title="bb-preview-tui"]' to your i3 config file.
+#   E.g for alacritty and i3, you can set $NNN_TERMINAL to 'alacritty --title amazebb/preview-tui' and add
+#   'no_focus [title="amazebb/preview-tui"]' to your i3 config file.
 #
 # Shell: Bash (for environment manipulation through arrays)
 # Authors: Todd Yamakawa, Léo Villeveygoux, @Recidiviste, Mario Ortiz Manero, Luuk van Baal, @WanderLanz, @flipflop133
@@ -230,7 +230,7 @@ start_preview() {
         ENVVARS=("${ENVVARS[@]/#/--env=}")
         kitty @ goto-layout splits
         # Trying to use kitty's integrated window management as the split window.
-        kitty @ launch --no-response --title "bb-preview-tui" --keep-focus \
+        kitty @ launch --no-response --title "amazebb/preview-tui" --keep-focus \
             --cwd "$PWD" "${ENVVARS[@]}" --location "${NNN_SPLIT}split" "$SELF" "$1"
         ;;
     wezterm)
@@ -476,10 +476,10 @@ preview_file() {
     # Otherwise, falling back to the defaults.
     if [ -d "$1" ]; then
         cd "$1" || return
-        if [ "$NNN_ICONLOOKUP" -ne 0 ] && [ -f "$(dirname "$0")"/.iconlookup ]; then
+        if [ "$NNN_ICONLOOKUP" -ne 0 ] && [ -f "$PLUGDIR"/../.iconlookup ]; then
             [ "$NNN_SPLIT" = v ] && BSTR="\n"
             # shellcheck disable=SC2012
-            ls -F --group-directories-first | head -n "$((lines - 3))" | "$(dirname "$0")"/.iconlookup -l "$cols" -B "$BSTR" -b " "
+            ls -F --group-directories-first | head -n "$((lines - 3))" | "$PLUGDIR"/../.iconlookup -l "$cols" -B "$BSTR" -b " "
         elif exists tree; then
             fifo_pager tree --filelimit "$(find . -maxdepth 1 | wc -l)" -L 3 -C -F --dirsfirst --noreport
         elif exists exa; then

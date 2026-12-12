@@ -883,27 +883,27 @@ _______________ + ________________________________ + _________________
 Plugins added by the fork live in the \fBplugins\fR folder of the repository next to the upstream set;
 \fBinstall-plugins.sh\fR copies the ones in use to \fB~/.config/nnn/plugins\fR (\fB-c\fR empties the folder first). Bind them to keys with \fBNNN_PLUG\fR:
 .br
-- \fBbb-z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
+- \fBamazebb/z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
 .br
-- \fBbb-rex\fR lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
+- \fBamazebb/rex\fR lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
 \fB^N\fR creates (needs \fBrex\fR and \fBjq\fR)
 .br
-- \fBbb-fzhist\fR picks a command from the zsh history, shows it on an editable line and runs it
+- \fBamazebb/fzhist\fR picks a command from the zsh history, shows it on an editable line and runs it
 (needs \fBzsh\fR and \fBfzf\fR)
 .br
-- \fBbb-dups\fR lists duplicate files under the current directory (files sharing a size, hashed with
+- \fBamazebb/dups\fR lists duplicate files under the current directory (files sharing a size, hashed with
 \fBrapidhash\fR, xxhsum, md5sum, shasum, b2sum or b3sum, as installed) in the editor and removes the ones commented out, keeping at least one copy of each
 .br
-- \fBbb-ip\fR shows the local and external IP and the \fBwhois\fR record of the external one,
+- \fBamazebb/ip\fR shows the local and external IP and the \fBwhois\fR record of the external one,
 in \fBfzf\fR if installed (needs \fBdig\fR)
 .br
-- \fBbb-chksum\fR writes checksums of the hovered file, directory or selection (\fBrapidhash\fR by default, md5,
+- \fBamazebb/chksum\fR writes checksums of the hovered file, directory or selection (\fBrapidhash\fR by default, md5,
 sha or b3), and verifies the files listed in a checksum file
 .br
-- \fBbb-fzgit\fR searches the git log with the \fBfzf-git\fR script from
+- \fBamazebb/fzgit\fR searches the git log with the \fBfzf-git\fR script from
 \fB~/.local/share/scripts/bin\fR (not part of this repository)
 .br
-- \fBbb-preview-tui\fR has native splits in Ghostty and Rex, image previews with chafa or viu and an
+- \fBamazebb/preview-tui\fR has native splits in Ghostty and Rex, image previews with chafa or viu and an
 EXIF caption, and camera RAW previews; in Rex, \fBNNN_PREVIEWBG\fR="#fffffe,#0e1118" (light,dark) sets a
 preview background that is not faded
 .Sh UNITS

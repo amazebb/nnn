@@ -145,13 +145,13 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 
 ### Preview (Ghostty)
 
-`bb-preview-tui` can open a **native Ghostty split** (same idea as Cmd+D / `new_split:right`) instead of wrapping nnn in tmux. Requires Ghostty 1.3+ AppleScript and macOS Automation permission for Ghostty.
+`amazebb/preview-tui` can open a **native Ghostty split** (same idea as Cmd+D / `new_split:right`) instead of wrapping nnn in tmux. Requires Ghostty 1.3+ AppleScript and macOS Automation permission for Ghostty.
 
-Checked-in helpers live in `plugins/.ghostty/` (copy that folder and `bb-preview-tui` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
+Checked-in helpers live in `plugins/amazebb/.ghostty/` (copy `amazebb/` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
 
-- `plugins/.ghostty/preview-ghostty-split.applescript` — create the split and record its terminal id
-- `plugins/.ghostty/preview-ghostty-run.sh` — command run in that surface
-- `plugins/.ghostty/preview-ghostty-close.applescript` — close the surface when the preview is toggled off or nnn quits
+- `plugins/amazebb/.ghostty/preview-ghostty-split.applescript` — create the split and record its terminal id
+- `plugins/amazebb/.ghostty/preview-ghostty-run.sh` — command run in that surface
+- `plugins/amazebb/.ghostty/preview-ghostty-close.applescript` — close the surface when the preview is toggled off or nnn quits
 
 The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`n3 -t`** / **`N3_TMUX=1`** keeps the old tmux wrap.
 
@@ -163,7 +163,7 @@ The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`
 
 #### Rex
 
-When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `bb-preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
+When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `amazebb/preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
 
 `NNN_PREVIEWBG='#fffffe,#0e1118'` (light,dark) gives the preview its own background, which Rex does not fade. Use values one step off your theme: the exact theme color is still faded. The scheme is read when the preview opens. The gap between panes is global (Pane style).
 
@@ -177,7 +177,7 @@ Once the fork is in sync with upstream, copy the plugins we use (the list is in 
 ./install-plugins.sh
 ```
 
-`plugins/` keeps the full upstream set untouched. Our own plugins live in the same folder with a **`bb-`** prefix, so they never clash with upstream names or merges and are easy to find (`ls plugins/bb-*`, or use the `;` plugin popup). A plugin is a self-contained `sh` script (`bb-z` is one). To reuse a script that already lives in `~/.local/share/scripts/bin`, make the plugin a thin wrapper instead of copying it, so there is one source of truth:
+`plugins/` keeps the full upstream set untouched. Our own plugins live in the **`plugins/amazebb/`** sub-folder (bind them as `amazebb/name`), so they never clash with upstream names or merges and are easy to find (`ls plugins/amazebb`, or use the `;` plugin popup). A plugin is a self-contained `sh` script (`amazebb/z` is one). To reuse a script that already lives in `~/.local/share/scripts/bin`, make the plugin a thin wrapper instead of copying it, so there is one source of truth:
 
 ```sh
 #!/usr/bin/env sh
@@ -185,4 +185,4 @@ Once the fork is in sync with upstream, copy the plugins we use (the list is in 
 exec "$HOME/.local/share/scripts/bin/myscript" "$@"
 ```
 
-Make it executable, then bind a key in `NNN_PLUG` in `n3` (`x:bb-myscript`). For a script that only needs the hovered file, no wrapper is needed: `NNN_PLUG='x:!myscript "$nnn"*'`.
+Make it executable, then bind a key in `NNN_PLUG` in `n3` (`x:amazebb/myscript`). For a script that only needs the hovered file, no wrapper is needed: `NNN_PLUG='x:!myscript "$nnn"*'`.

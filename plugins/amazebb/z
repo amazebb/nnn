@@ -5,7 +5,7 @@
 # Lists the zoxide directories in fzf, best first, with the home folder as "~" and no scores. The directory jumped to is recorded with "zoxide add". nnn passes the
 # hovered file and directory as arguments; they are ignored.
 
-[ -p "$NNN_PIPE" ] || { echo "bb-z: run this as an nnn plugin" >&2; exit 1; }
+[ -p "$NNN_PIPE" ] || { echo "amazebb/z: run this as an nnn plugin" >&2; exit 1; }
 command -v zoxide >/dev/null || { printf 'zoxide is not installed. Press Enter ' >&2; read -r _; exit 1; }
 
 command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }

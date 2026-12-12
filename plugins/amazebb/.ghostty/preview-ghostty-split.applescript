@@ -1,4 +1,4 @@
--- Ghostty 1.3+ native split for nnn bb-preview-tui (same idea as Cmd+D / new_split:right).
+-- Ghostty 1.3+ native split for nnn amazebb/preview-tui (same idea as Cmd+D / new_split:right).
 --
 -- Usage:
 --   osascript preview-ghostty-split.applescript DIRECTION CWD COMMAND IDFILE [ENV=val ...]
