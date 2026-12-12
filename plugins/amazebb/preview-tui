@@ -129,14 +129,14 @@ ENVVARS+=(
     "PWD=$PWD"
     "PATH=$PATH"
     "NNN_FIFO=$NNN_FIFO"
-    "FIFOPID=$TMPDIR/nnn-bb-preview-tui-fifopid.$NNN_PARENT"
-    "FIFOPATH=$TMPDIR/nnn-bb-preview-tui-fifo.$NNN_PARENT"
-    "PREVIEWPID=$TMPDIR/nnn-bb-preview-tui-previewpid.$NNN_PARENT"
-    "CURSEL=$TMPDIR/nnn-bb-preview-tui-selection.$NNN_PARENT"
-    "FIFO_UEBERZUG=$TMPDIR/nnn-bb-preview-tui-ueberzug-fifo.$NNN_PARENT"
-    "POSOFFSET=$TMPDIR/nnn-bb-preview-tui-posoffset"
-    "GHOSTTY_TERMID=$TMPDIR/nnn-bb-preview-tui-ghosttyid.$NNN_PARENT"
-    "REX_PREVIEW_BLOCKID=$TMPDIR/nnn-bb-preview-tui-rexid.$NNN_PARENT"
+    "FIFOPID=$TMPDIR/n3-preview-tui-fifopid.$NNN_PARENT"
+    "FIFOPATH=$TMPDIR/n3-preview-tui-fifo.$NNN_PARENT"
+    "PREVIEWPID=$TMPDIR/n3-preview-tui-previewpid.$NNN_PARENT"
+    "CURSEL=$TMPDIR/n3-preview-tui-selection.$NNN_PARENT"
+    "FIFO_UEBERZUG=$TMPDIR/n3-preview-tui-ueberzug-fifo.$NNN_PARENT"
+    "POSOFFSET=$TMPDIR/n3-preview-tui-posoffset"
+    "GHOSTTY_TERMID=$TMPDIR/n3-preview-tui-ghosttyid.$NNN_PARENT"
+    "REX_PREVIEW_BLOCKID=$TMPDIR/n3-preview-tui-rexid.$NNN_PARENT"
 )
 
 SELF=$0
@@ -271,7 +271,7 @@ EOF
         splitas="$PLUGDIR/.ghostty/preview-ghostty-split.applescript"
         runsh="$PLUGDIR/.ghostty/preview-ghostty-run.sh"
         if [ "$NNN_SPLIT" = "h" ]; then gdir="down"; else gdir="right"; fi
-        gttyid="${GHOSTTY_TERMID:-$TMPDIR/nnn-bb-preview-tui-ghosttyid.$NNN_PARENT}"
+        gttyid="${GHOSTTY_TERMID:-$TMPDIR/n3-preview-tui-ghosttyid.$NNN_PARENT}"
         envargs=("${ENVVARS[@]}"
             "NNN_GHOSTTY_PREVIEWER=$SELF"
             "NNN_GHOSTTY_FILE=$1"
@@ -283,7 +283,7 @@ EOF
     rex)
         # Native Rex split next to nnn's block; closed later by block id only.
         if [ "$NNN_SPLIT" = "h" ]; then rdir="below"; else rdir="right"; fi
-        rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/nnn-bb-preview-tui-rexid.$NNN_PARENT}"
+        rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/n3-preview-tui-rexid.$NNN_PARENT}"
         rex split ${REX_SESSION:+-s "$REX_SESSION"} -b "$REX_BLOCK" --split="$rdir" \
             --ratio="$NNN_SPLITSIZE" --focus=false --shell=none --json -c "$PWD" \
             -- env "${ENVVARS[@]}" "$SELF" "$1" 2>/dev/null |
