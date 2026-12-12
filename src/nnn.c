@@ -6197,8 +6197,7 @@ static void quicklook(char *file)
 }
 
 static int sizecols; /* Width of the size column, 0 when it shows nothing; set by redraw() */
-static int namemax; /* Width in cells of the longest name; set with sizecols by set_fitcols() */
-static int namepad; /* Columns around the name, as adjust_cols() last counted them */
+static int namepad; /* Columns around the name, details included, as adjust_cols() last counted them */
 
 /* Text of the size column: the size, a file type indicator or nothing if hidden */
 static const char *detail_size(const struct entry *ent)
@@ -6243,14 +6242,8 @@ static void set_fitcols(void)
 
 	sizecols = 0;
 	daycols = 0;
-	namemax = 0;
 	for (int r = 0; r < ndents; ++r) {
-		int len = name_width(pdents[r].name);
-
-		if (len > namemax)
-			namemax = len;
-
-		len = (int)xstrlen(detail_size(&pdents[r]));
+		int len = (int)xstrlen(detail_size(&pdents[r]));
 
 		if (len > sizecols)
 			sizecols = len;
@@ -6261,10 +6254,15 @@ static void set_fitcols(void)
 	}
 }
 
-/* Columns the listing needs to show its longest name whole: what plugins may leave to a preview */
+/* Columns the rows on screen need, plus one: what plugins may leave to a preview */
 static int list_width(void)
 {
-	return namepad + namemax;
+	int widest = 0;
+
+	for (int i = curscroll; i < MIN(ONSCREEN + curscroll, ndents); ++i)
+		widest = MAX(widest, name_width(pdents[i].name));
+
+	return namepad + widest + 1;
 }
 
 /* A young pill ends in a cap which needs a cell of its own after the time */
@@ -8320,6 +8318,7 @@ static void setexports(const char *path)
 	setenv("NNN_INCLUDE_HIDDEN", xitoa(cfg.showhidden), 1);
 	setenv("NNN_PREFER_SELECTION", xitoa(cfg.prefersel), 1);
 	setenv("NNN_LISTCOLS", xitoa(list_width()), 1);
+	setenv("NNN_COLS", xitoa(xcols), 1);
 	setenv("PWD", path, 1);
 }
 

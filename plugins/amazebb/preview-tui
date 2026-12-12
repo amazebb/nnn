@@ -284,11 +284,14 @@ EOF
         # Native Rex split next to nnn's block; closed later by block id only.
         if [ "$NNN_SPLIT" = "h" ]; then rdir="below"; else rdir="right"; fi
         ratio=$NNN_SPLITSIZE
-        # Side by side: give the preview all the columns the nnn listing does not need
-        if [ "$rdir" = right ] && [ "${NNN_SPLITFIT:-1}" != 0 ] && [ "${NNN_LISTCOLS:-0}" -gt 0 ] 2>/dev/null; then
-            ratio=$((100 - (NNN_LISTCOLS + 2) * 100 / $(tput cols) - 1))
-            [ "$ratio" -lt "$NNN_SPLITSIZE" ] && ratio=$NNN_SPLITSIZE
-            [ "$ratio" -gt 80 ] && ratio=80
+        # Side by side: size the split to the nnn listing, the preview gets the rest (25-80%)
+        if [ "$rdir" = right ] && [ "${NNN_SPLITFIT:-1}" != 0 ] && [ "${NNN_LISTCOLS:-0}" -gt 0 ] && [ "${NNN_COLS:-0}" -gt 0 ] 2>/dev/null; then
+            # nnn keeps NNN_LISTCOLS columns, the preview the rest; a listing wider than the pane keeps NNN_SPLITSIZE
+            if [ "$NNN_LISTCOLS" -lt "$NNN_COLS" ]; then
+                ratio=$((100 - (NNN_LISTCOLS * 100 + NNN_COLS - 1) / NNN_COLS))
+                [ "$ratio" -lt 25 ] && ratio=25
+                [ "$ratio" -gt 80 ] && ratio=80
+            fi
         fi
         rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/n3-preview-tui-rexid.$NNN_PARENT}"
         rex split ${REX_SESSION:+-s "$REX_SESSION"} -b "$REX_BLOCK" --split="$rdir" \

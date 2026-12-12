@@ -906,7 +906,7 @@ sha or b3), and verifies the files listed in a checksum file
 - \fBamazebb/preview-tui\fR has native splits in Ghostty and Rex, image previews with chafa or viu and an
 EXIF caption, and camera RAW previews; in Rex, \fBNNN_PREVIEWBG\fR="#fffffe,#0e1118" (light,dark) sets a
 preview background that is not faded; a side-by-side Rex split gives the preview every column the listing
-does not need (\fBNNN_LISTCOLS\fR, set for plugins), between \fBNNN_SPLITSIZE\fR and 80%, \fBNNN_SPLITFIT=0\fR turns it off
+does not need: the listing on screen plus one (\fBNNN_LISTCOLS\fR, set for plugins), 25 to 80%, unless the name column is wider than the pane (then \fBNNN_SPLITSIZE\fR); \fBNNN_SPLITFIT=0\fR turns it off
 .Sh UNITS
 The minimum file size unit is byte (B). The rest are K, M, G, T, P, E, Z, Y
 (powers of 1024), same as the default units in \fBls\fR.

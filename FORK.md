@@ -165,7 +165,7 @@ The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`
 
 When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `amazebb/preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
 
-nnn exports `NNN_LISTCOLS` to plugins: the columns its listing needs to show the longest name whole. A side-by-side Rex split gives the preview the rest (at least `NNN_SPLITSIZE`, at most 80%), sized once when the preview opens; `NNN_SPLITFIT=0` keeps the fixed `NNN_SPLITSIZE`.
+nnn exports `NNN_LISTCOLS` to plugins: the width of the listing over the rows on screen, plus one (top and bottom lines ignored). A side-by-side Rex split gives the preview the rest (25 to 80%), sized once when the preview opens; if that is wider than the pane, or with `NNN_SPLITFIT=0`, the split stays at `NNN_SPLITSIZE`. Rex's **Autobalance** setting resets new splits to 50/50 whatever `--ratio` says (a known Rex issue), so turn it off in Rex for the sizing to apply.
 
 `NNN_PREVIEWBG='#fffffe,#0e1118'` (light,dark) gives the preview its own background, which Rex does not fade. Use values one step off your theme: the exact theme color is still faded. The scheme is read when the preview opens. The gap between panes is global (Pane style).
 
