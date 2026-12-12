@@ -145,9 +145,9 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 
 ### Preview (Ghostty)
 
-`preview-tui` can open a **native Ghostty split** (same idea as Cmd+D / `new_split:right`) instead of wrapping nnn in tmux. Requires Ghostty 1.3+ AppleScript and macOS Automation permission for Ghostty.
+`bb-preview-tui` can open a **native Ghostty split** (same idea as Cmd+D / `new_split:right`) instead of wrapping nnn in tmux. Requires Ghostty 1.3+ AppleScript and macOS Automation permission for Ghostty.
 
-Checked-in helpers live in `plugins/.ghostty/` (copy that folder and `preview-tui` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
+Checked-in helpers live in `plugins/.ghostty/` (copy that folder and `bb-preview-tui` into `~/.config/nnn/plugins/`; nnn does not load the git tree):
 
 - `plugins/.ghostty/preview-ghostty-split.applescript` — create the split and record its terminal id
 - `plugins/.ghostty/preview-ghostty-run.sh` — command run in that surface
@@ -163,7 +163,7 @@ The `n3` launcher (dotfiles, not this repo): **`n3`** uses the native split; **`
 
 #### Rex
 
-When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
+When `TERM_PROGRAM=rex` (and `REX_BLOCK` is set), `bb-preview-tui` opens the preview as a native Rex split with `rex split --focus=false --json`, records the new block id, and closes it with `rex block close <id>` when the preview is toggled off. No helper scripts are needed. Images follow `NNN_IMGVIEWER` (chafa runs as `chafa -f kitty` because it does not detect Rex); video uses the same `mpv --vo=kitty` command. Needs a Rex with Kitty graphics support (Mac preview.19+) and, for correct chafa sizing, Server & CLI preview.15+.
 
 `NNN_PREVIEWBG='#fffffe,#0e1118'` (light,dark) gives the preview its own background, which Rex does not fade. Use values one step off your theme: the exact theme color is still faded. The scheme is read when the preview opens. The gap between panes is global (Pane style).
 

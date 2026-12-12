@@ -1,0 +1,844 @@
+#!/usr/bin/env bash
+
+# Description: Terminal based file previewer
+#
+# Note: This plugin needs a "NNN_FIFO" to work. See man.
+#
+# Dependencies:
+#   - Supports 7 independent methods to preview with:
+#       - tmux (>=3.0), or
+#       - kitty with allow_remote_control and listen_on set in kitty.conf, or
+#       - wezterm (https://wezfurlong.org/wezterm), or
+#       - QuickLook on WSL (https://github.com/QL-Win/QuickLook), or
+#       - Windows Terminal (https://github.com/Microsoft/Terminal | https://aka.ms/terminal) with WSL, or
+#       - zellij (https://github.com/zellij-org/zellij) or
+#       - $NNN_TERMINAL set to a terminal (it's xterm by default).
+#   - less or $NNN_PAGER
+#   - tree or exa/eza or (GNU) ls
+#   - mediainfo or file
+#   - mktemp
+#   - unzip
+#   - tar
+#   - man
+#   - optional: bsdtar or atool for additional archive preview
+#   - optional: bat for code syntax highlighting
+#   - optional: ueberzug, kitty terminal, wezterm terminal, img2sixel, viu, catimg, timg or chafa for images
+#   - optional: convert(ImageMagick) for playing gif preview (mandatory for kitty image previews)
+#   - optional: mpv for gif and video
+#       Also requires a terminal supporting the sixel (https://www.arewesixelyet.com/)
+#       or kitty (https://sw.kovidgoyal.net/kitty/graphics-protocol) video_output backends.
+#       Requires tmux compiled with `./configure --enable-sixel` if used.
+#   - optional: ffmpegthumbnailer for video thumbnails (https://github.com/dirkvdb/ffmpegthumbnailer)
+#   - optional: ffmpeg for audio thumbnails
+#   - optional: libreoffce for opendocument/officedocument preview
+#   - optional: pdftoppm(poppler) for pdf thumbnails
+#   - optional: gnome-epub-thumbnailer for epub thumbnails (https://gitlab.gnome.org/GNOME/gnome-epub-thumbnailer)
+#   - optional: fontpreview for font preview (https://github.com/sdushantha/fontpreview)
+#   - optional: djvulibre for djvu
+#   - optional: glow or lowdown for markdown
+#   - optional: w3m or lynx or elinks for html
+#   - optional: set/export NNN_ICONLOOKUP as 1 to enable file icons in front of directory previews with .iconlookup
+#       Icons and colors are configurable in .iconlookup
+#   - optional: scope.sh file viewer from ranger.
+#       1. drop scope.sh executable in $PATH
+#       2. set/export $NNN_SCOPE as 1
+#   - optional: pistol file viewer (https://github.com/doronbehar/pistol).
+#       1. install pistol
+#       2. set/export $NNN_PISTOL as 1
+#   - optional: librsvg for rsvg-convert
+#
+# Usage:
+#   You need to set a NNN_FIFO path and a key for the plugin with NNN_PLUG,
+#   then start `nnn`:
+#
+#     $ nnn -a
+#
+#   or
+#
+#     $ NNN_FIFO=/tmp/nnn.fifo nnn
+#
+#   Then launch the `bb-preview-tui` plugin in `nnn`.
+#
+#   If you provide the same NNN_FIFO to all nnn instances, there will be a
+#   single common preview window. If you provide different FIFO path (e.g.
+#   with -a), they will be independent.
+#
+#   The previews will be shown in a tmux split. If that isn't possible, it
+#   will try to use a kitty terminal split. And as a final fallback, a
+#   different terminal window will be used ($NNN_TERMINAL).
+#
+#   Kitty users need something similar to the following in their kitty.conf:
+#   - `allow_remote_control socket-only`
+#   - `listen_on unix:$TMPDIR/kitty`
+#   - `enabled_layouts splits` (optional)
+#   With ImageMagick installed, this terminal can use the icat kitten to display images.
+#   Refer to kitty documentation for further details.
+#
+#   Users with both tmux and kitty can leverage image previews inside tmux with kitty's icat kitten
+#   - setup kitty as stated above
+#   - tmux >= v3.3a required
+#   - add the following to your tmux.conf:
+#     - `set -g allow-passthrough on`
+#
+#   Wezterm should work out of the box. If `NNN_PREVIEWIMGPROG` is not specified it will use
+#   built in iTerm2 image protocol.
+#
+#   Note that GNU ls is used for its `--group-directories-first` flag.
+#   On MacOS this may be installed with `brew install coreutils`, or the flag can be removed.
+#   iTerm2 users are recommended to use viu to view images without getting pixelated.
+#
+#   Windows Terminal users can set "Profile termination behavior" under "Profile > Advanced" settings
+#   to automatically close pane on quit when exit code is 0.
+#
+#   When specifying a different terminal, additional arguments are supported. In particular, you can
+#   append a specific title to the terminal and set it to "nofocus" in your WM config.
+#   E.g for alacritty and i3, you can set $NNN_TERMINAL to 'alacritty --title bb-preview-tui' and add
+#   'no_focus [title="bb-preview-tui"]' to your i3 config file.
+#
+# Shell: Bash (for environment manipulation through arrays)
+# Authors: Todd Yamakawa, Léo Villeveygoux, @Recidiviste, Mario Ortiz Manero, Luuk van Baal, @WanderLanz, @flipflop133
+
+export LESS_DATA_DELAY=86400000 # Prevent `Waiting for data ..` message from less after 4 seconds when viewing previews using `bat`
+
+# Configurable environment variables:
+NNN_SPLIT=${NNN_SPLIT:-}           # permanent split direction
+NNN_TERMINAL=${NNN_TERMINAL:-}     # external terminal to be used
+NNN_SPLITSIZE=${NNN_SPLITSIZE:-50} # previewer split size percentage
+TMPDIR=${TMPDIR:-/tmp}             # location of temporary files
+
+ENVVARS=(
+    "NNN_SCOPE=${NNN_SCOPE:-0}"                              # use scope
+    "NNN_PISTOL=${NNN_PISTOL:-0}"                            # use pistol
+    "NNN_ICONLOOKUP=${NNN_ICONLOOKUP:-0}"                    # use .iconlookup
+    "NNN_PAGER=${NNN_PAGER:-less -P?n -R -C}"                # pager options
+    "NNN_BATTHEME=${NNN_BATTHEME:-ansi}"                     # bat theme
+    "NNN_BATSTYLE=${NNN_BATSTYLE:-numbers}"                  # bat style
+    "NNN_PREVIEWWIDTH=${NNN_PREVIEWWIDTH:-1920}"             # width of generated preview images
+    "NNN_PREVIEWHEIGHT=${NNN_PREVIEWHEIGHT:-1080}"           # height of generated preview images
+    "NNN_PREVIEWDIR=${NNN_PREVIEWDIR:-$TMPDIR/nnn/previews}" # location of generated preview images
+    "NNN_PREVIEWIMGPROG=${NNN_PREVIEWIMGPROG:-}"             # command used to preview images
+    "NNN_IMGVIEWER=${NNN_IMGVIEWER:-chafa}"                  # Ghostty/Rex image viewer: chafa (default) or viu
+    "NNN_PREVIEWEXIF=${NNN_PREVIEWEXIF:-1}"                  # Ghostty/Rex: print an EXIF caption under images (0 disables)
+    "NNN_PREVIEWVIDEO=${NNN_PREVIEWVIDEO:-}"                 # mpv backend used to preview video
+    "NNN_PREVIEWBG=${NNN_PREVIEWBG:-}"                       # Rex: preview background as light,dark (#rrggbb)
+)
+# Non-configurable environment variables
+NNN_PARENT=${NNN_FIFO#*.}
+[ "$NNN_PARENT" -eq "$NNN_PARENT" ] 2>/dev/null || NNN_PARENT="" # Make empty if non-numeric
+ENVVARS+=(
+    "PWD=$PWD"
+    "PATH=$PATH"
+    "NNN_FIFO=$NNN_FIFO"
+    "FIFOPID=$TMPDIR/nnn-bb-preview-tui-fifopid.$NNN_PARENT"
+    "FIFOPATH=$TMPDIR/nnn-bb-preview-tui-fifo.$NNN_PARENT"
+    "PREVIEWPID=$TMPDIR/nnn-bb-preview-tui-previewpid.$NNN_PARENT"
+    "CURSEL=$TMPDIR/nnn-bb-preview-tui-selection.$NNN_PARENT"
+    "FIFO_UEBERZUG=$TMPDIR/nnn-bb-preview-tui-ueberzug-fifo.$NNN_PARENT"
+    "POSOFFSET=$TMPDIR/nnn-bb-preview-tui-posoffset"
+    "GHOSTTY_TERMID=$TMPDIR/nnn-bb-preview-tui-ghosttyid.$NNN_PARENT"
+    "REX_PREVIEW_BLOCKID=$TMPDIR/nnn-bb-preview-tui-rexid.$NNN_PARENT"
+)
+
+SELF=$0
+case $SELF in /*) ;; *) SELF="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/${0##*/}" ;; esac
+PLUGDIR=${SELF%/*}
+
+trap '' PIPE
+
+# --- Helpers ---------------------------------------------------------------
+
+exists() { type "$1" >/dev/null 2>&1; }
+
+# ghostty and rex speak the kitty graphics protocol and share the viewers
+kitty_gfx() { [ "$NNN_TERMINAL" = ghostty ] || [ "$NNN_TERMINAL" = rex ]; }
+
+pkill() { command pkill "$@" >/dev/null 2>&1; }
+
+prompt() {
+    clear
+    printf "%b" "$@"
+    cfg=$(stty -g)
+    stty raw -echo
+    head -c 1
+    stty "$cfg"
+}
+
+pidkill() {
+    if [ -f "$1" ]; then
+        PID="$(cat "$1" 2>/dev/null)" || return 1
+        kill "$PID" >/dev/null 2>&1
+        RET=$?
+        wait "$PID" 2>/dev/null
+        return $RET
+    fi
+    return 1
+}
+
+# --- Start and toggle the preview split ------------------------------------
+
+start_preview() {
+    pv=
+    if [ -e "${TMUX%%,*}" ] && tmux -V | grep -q '[ -][3456789]\.'; then
+        NNN_TERMINAL=tmux
+        exists mpv && tmux display -p '#{client_termfeatures}' | grep -q 'sixel' && pv=sixel
+    elif [ -n "$KITTY_LISTEN_ON" ]; then
+        NNN_TERMINAL=kitty
+        pv=kitty
+    elif [ -n "$WEZTERM_PANE" ]; then
+        NNN_TERMINAL=wezterm
+        pv=kitty
+    elif [ -z "$NNN_TERMINAL" ] && [ "$TERM_PROGRAM" = "iTerm.app" ]; then
+        NNN_TERMINAL=iterm
+        pv=sixel
+    elif [ -n "$WT_SESSION" ]; then
+        NNN_TERMINAL=winterm
+    elif [ -n "$ZELLIJ" ]; then
+        NNN_TERMINAL=zellij
+    elif [ -z "$NNN_TERMINAL" ] && [ "$TERM_PROGRAM" = "ghostty" ]; then
+        NNN_TERMINAL=ghostty
+        pv=kitty
+    elif [ -z "$NNN_TERMINAL" ] && [ "$TERM_PROGRAM" = "rex" ] && [ -n "$REX_BLOCK" ] && exists rex; then
+        NNN_TERMINAL=rex
+        pv=kitty
+    else
+        NNN_TERMINAL="${NNN_TERMINAL:-xterm}"
+    fi
+    [ -n "$pv" ] && exists mpv && ENVVARS+=("NNN_PREVIEWVIDEO=$pv")
+
+    if [ -z "$NNN_SPLIT" ] && [ $(($(tput lines) * 2)) -gt "$(tput cols)" ]; then
+        NNN_SPLIT='h'
+    elif [ "$NNN_SPLIT" != 'h' ]; then
+        NNN_SPLIT='v'
+    fi
+
+    ENVVARS+=("NNN_TERMINAL=$NNN_TERMINAL" "NNN_SPLIT=$NNN_SPLIT" "QLPATH=$2" "PREVIEW_MODE=1")
+    case "$NNN_TERMINAL" in
+    iterm | winterm) # has to run in separate shell command: escape
+        ENVVARS=("${ENVVARS[@]/#/\\\"}")
+        ENVVARS=("${ENVVARS[@]/%/\\\"}")
+        command="$SHELL -c 'env ${ENVVARS[*]} \\\"$0\\\" \\\"$1\\\"'"
+        ;;
+    esac
+
+    case "$NNN_TERMINAL" in
+    tmux) # tmux splits are inverted
+        ENVVARS=("${ENVVARS[@]/#/-e}")
+        if [ "$NNN_SPLIT" = "v" ]; then split="h"; else split="v"; fi
+        tmux split-window -l"$NNN_SPLITSIZE"% "${ENVVARS[@]}" -d"$split" -p"$NNN_SPLITSIZE" "$SELF" "$1"
+        ;;
+    kitty) # Setting the layout for the new window. It will be restored after the script ends.
+        ENVVARS=("${ENVVARS[@]/#/--env=}")
+        kitty @ goto-layout splits
+        # Trying to use kitty's integrated window management as the split window.
+        kitty @ launch --no-response --title "bb-preview-tui" --keep-focus \
+            --cwd "$PWD" "${ENVVARS[@]}" --location "${NNN_SPLIT}split" "$SELF" "$1"
+        ;;
+    wezterm)
+        export "${ENVVARS[@]}"
+        if [ "$NNN_SPLIT" = "v" ]; then split="--horizontal"; else split="--bottom"; fi
+        wezterm cli split-pane --cwd "$PWD" $split --percent "$NNN_SPLITSIZE" "$SELF" "$1" >/dev/null
+        wezterm cli activate-pane-direction Prev
+        ;;
+    iterm)
+        if [ "$NNN_SPLIT" = "h" ]; then split="horizontally"; else split="vertically"; fi
+        osascript <<-EOF
+            tell application "iTerm"
+                tell current session of current window
+                    split $split with default profile command "$command"
+                end tell
+            end tell
+EOF
+        ;;
+    winterm)
+        if [ "$NNN_SPLIT" = "h" ]; then split="H"; else split="V"; fi
+        wt -w 0 sp -$split -s"0.$NNN_SPLITSIZE" "$command" \; -w 0 mf previous 2>/dev/null
+        ;;
+    zellij)
+        case "$NNN_SPLIT" in
+        h)
+            direction="down"
+            ;;
+        *)
+            direction=right
+            ;;
+        esac
+        zellij run --name "nnn preview" --close-on-exit \
+            --direction "$direction" -- env "${ENVVARS[@]}" "$0" "$1" &
+        (sleep 0.2 && zellij action focus-previous-pane) &
+        ;;
+    ghostty)
+        # Dedicated AppleScript + runner in this plugin directory (Ghostty 1.3+).
+        splitas="$PLUGDIR/.ghostty/preview-ghostty-split.applescript"
+        runsh="$PLUGDIR/.ghostty/preview-ghostty-run.sh"
+        if [ "$NNN_SPLIT" = "h" ]; then gdir="down"; else gdir="right"; fi
+        gttyid="${GHOSTTY_TERMID:-$TMPDIR/nnn-bb-preview-tui-ghosttyid.$NNN_PARENT}"
+        envargs=("${ENVVARS[@]}"
+            "NNN_GHOSTTY_PREVIEWER=$SELF"
+            "NNN_GHOSTTY_FILE=$1"
+            "TERM=${TERM:-xterm-ghostty}")
+        [ -n "${NNN_FIFO:-}" ] && envargs+=("NNN_FIFO=$NNN_FIFO")
+        osascript "$splitas" "$gdir" "$(pwd)" "$runsh" "$gttyid" "${envargs[@]}" ||
+            prompt "Ghostty split failed (need 1.3+ AppleScript and Automation permission).\\nUse n3 -t for a tmux split instead."
+        ;;
+    rex)
+        # Native Rex split next to nnn's block; closed later by block id only.
+        if [ "$NNN_SPLIT" = "h" ]; then rdir="below"; else rdir="right"; fi
+        rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/nnn-bb-preview-tui-rexid.$NNN_PARENT}"
+        rex split ${REX_SESSION:+-s "$REX_SESSION"} -b "$REX_BLOCK" --split="$rdir" \
+            --ratio="$NNN_SPLITSIZE" --focus=false --shell=none --json -c "$PWD" \
+            -- env "${ENVVARS[@]}" "$SELF" "$1" 2>/dev/null |
+            awk '/block_ids/{f=1;next} f&&/block:/{gsub(/[ ",]/,"");print;exit}' >"$rexid"
+        if [ ! -s "$rexid" ]; then
+            rm -f "$rexid"
+            prompt "Rex split failed.\nUse n3 -t for a tmux split instead."
+        fi
+        ;;
+    *) if [ -n "$2" ]; then
+        env "${ENVVARS[@]}" QUICKLOOK=1 "$0" "$1" &
+    else
+        # shellcheck disable=SC2086 # (allow arguments)
+        env "${ENVVARS[@]}" $NNN_TERMINAL -e "$0" "$1" &
+    fi ;;
+    esac
+}
+
+toggle_preview() {
+    export "${ENVVARS[@]}"
+    closed=
+    if exists QuickLook.exe; then
+        QLPATH="QuickLook.exe"
+    elif exists Bridge.exe; then
+        QLPATH="Bridge.exe"
+    fi
+    if [ -f "${GHOSTTY_TERMID:-}" ]; then
+        osascript "$PLUGDIR/.ghostty/preview-ghostty-close.applescript" "$(tr -d '\n' <"$GHOSTTY_TERMID")" >/dev/null 2>&1
+        rm -f "$GHOSTTY_TERMID"
+        closed=1
+    fi
+    if [ -s "${REX_PREVIEW_BLOCKID:-}" ]; then
+        rex block close ${REX_SESSION:+-s "$REX_SESSION"} "$(tr -d '\n' <"$REX_PREVIEW_BLOCKID")" >/dev/null 2>&1 && closed=1
+        rm -f "$REX_PREVIEW_BLOCKID"
+    fi
+    # Closing the split ends the previewer, whose exit trap removes FIFOPID before pidkill
+    # can find it: count a closed split as "was running", else the toggle would reopen it
+    pidkill "$FIFOPID" && closed=1
+    if [ -n "$closed" ]; then
+        [ -p "$NNN_PPIPE" ] && printf "0" >"$NNN_PPIPE"
+        pidkill "$PREVIEWPID"
+        pkill -f "tail --follow $FIFO_UEBERZUG"
+        if [ -n "$QLPATH" ] && stat "$1"; then
+            f="$(wslpath -w "$1")" && "$QLPATH" "$f" &
+        fi
+    else
+        [ -p "$NNN_PPIPE" ] && printf "1" >"$NNN_PPIPE"
+        start_preview "$1" "$QLPATH"
+    fi
+}
+
+# --- Text previews (paged through NNN_PAGER) -------------------------------
+
+fifo_pager() {
+    cmd="$1"
+    shift
+
+    # We use a FIFO to access $NNN_PAGER PID in jobs control
+    mkfifo "$FIFOPATH" || return
+
+    $NNN_PAGER <"$FIFOPATH" &
+    printf "%s" "$!" >"$PREVIEWPID"
+
+    (
+        exec >"$FIFOPATH"
+        if [ "$cmd" = "pager" ]; then
+            if exists bat; then
+                bat --terminal-width="$cols" --decorations=always --color=always \
+                    --paging=never --style="$NNN_BATSTYLE" --theme="$NNN_BATTHEME" "$@" &
+            else
+                $NNN_PAGER "$@" &
+            fi
+        else
+            "$cmd" "$@" &
+        fi
+    )
+
+    rm -- "$FIFOPATH"
+}
+
+# Binary file: show file info inside the pager
+print_bin_info() {
+    printf -- "-------- \033[1;31mBinary file\033[0m --------\n"
+    if exists mediainfo; then
+        mediainfo "$1"
+    else
+        file -b "$1"
+    fi
+}
+
+handle_mime() {
+    case "$2" in
+    image/jpeg) image_preview "$cols" "$lines" "$1" ;;
+    image/gif) generate_preview "$cols" "$lines" "$1" "gif" ;;
+    image/vnd.djvu) generate_preview "$cols" "$lines" "$1" "djvu" ;;
+    image/*) generate_preview "$cols" "$lines" "$1" "image" ;;
+    video/*) generate_preview "$cols" "$lines" "$1" "video" ;;
+    audio/*) generate_preview "$cols" "$lines" "$1" "audio" ;;
+    application/font* | application/*opentype | font/*) generate_preview "$cols" "$lines" "$1" "font" ;;
+    */*office* | */*document* | */*msword | */*ms-excel) generate_preview "$cols" "$lines" "$1" "office" ;;
+    application/zip) fifo_pager unzip -l "$1" ;;
+    text/troff)
+        if exists man; then
+            fifo_pager man -Pcat -l "$1"
+        else
+            fifo_pager pager "$1"
+        fi
+        ;;
+    *) handle_ext "$1" "$3" "$4" ;;
+    esac
+}
+
+handle_ext() {
+    case "$2" in
+    epub) generate_preview "$cols" "$lines" "$1" "epub" ;;
+    pdf) generate_preview "$cols" "$lines" "$1" "pdf" ;;
+    gz | bz2) fifo_pager tar -tvf "$1" ;;
+    md) if exists glow; then
+        fifo_pager glow -s dark "$1"
+    elif exists lowdown; then
+        fifo_pager lowdown -Tterm --term-width="$cols" --term-column="$cols" "$1"
+    else
+        fifo_pager pager "$1"
+    fi ;;
+    htm | html | xhtml)
+        if exists w3m; then
+            fifo_pager w3m "$1"
+        elif exists lynx; then
+            fifo_pager lynx "$1"
+        elif exists elinks; then
+            fifo_pager elinks "$1"
+        else
+            fifo_pager pager "$1"
+        fi
+        ;;
+    7z | a | ace | alz | arc | arj | bz | cab | cpio | deb | jar | lha | lz | lzh | lzma | lzo | rar | rpm | rz | t7z | tar | tbz | tbz2 | tgz | tlz | txz | tZ | tzo | war | xpi | xz | Z)
+        if exists atool; then
+            fifo_pager atool -l "$1"
+        elif exists bsdtar; then
+            fifo_pager bsdtar -tvf "$1"
+        fi
+        ;;
+    json)
+        if exists jq; then
+            fifo_pager jq --color-output '.' "$1"
+        else
+            fifo_pager pager "$1"
+        fi
+        ;;
+    *) if [ "$3" = "bin" ]; then
+        fifo_pager print_bin_info "$1"
+    else
+        fifo_pager pager "$1"
+    fi ;;
+    esac
+}
+
+preview_file() {
+    clear
+    # Trying to use pistol if it's available.
+    if [ "$NNN_PISTOL" -ne 0 ] && exists pistol; then
+        fifo_pager pistol "$1"
+        return
+    fi
+
+    # Trying to use scope.sh if it's available.
+    if [ "$NNN_SCOPE" -ne 0 ] && exists scope.sh; then
+        fifo_pager scope.sh "$1" "$cols" "$lines" "$(mktemp -d)" "True"
+        return
+    fi
+
+    # Use QuickLook if it's available.
+    if [ -n "$QUICKLOOK" ]; then
+        stat "$1" && f="$(wslpath -w "$1")" && "$QLPATH" "$f" &
+        return
+    fi
+
+    # Detecting the exact type of the file: the encoding, mime type, and extension in lowercase.
+    encoding="$(file -bL --mime-encoding -- "$1")"
+    mimetype="$(file -bL --mime-type -- "$1")"
+    case $mimetype in
+    image/*) EXIFSRC=$1 ;;
+    *) EXIFSRC="" ;;
+    esac
+    ext="${1##*.}"
+    [ -n "$ext" ] && ext="$(printf "%s" "${ext}" | tr '[:upper:]' '[:lower:]')"
+    lines=$(tput lines)
+    cols=$(tput cols)
+
+    # Otherwise, falling back to the defaults.
+    if [ -d "$1" ]; then
+        cd "$1" || return
+        if [ "$NNN_ICONLOOKUP" -ne 0 ] && [ -f "$(dirname "$0")"/.iconlookup ]; then
+            [ "$NNN_SPLIT" = v ] && BSTR="\n"
+            # shellcheck disable=SC2012
+            ls -F --group-directories-first | head -n "$((lines - 3))" | "$(dirname "$0")"/.iconlookup -l "$cols" -B "$BSTR" -b " "
+        elif exists tree; then
+            fifo_pager tree --filelimit "$(find . -maxdepth 1 | wc -l)" -L 3 -C -F --dirsfirst --noreport
+        elif exists exa; then
+            fifo_pager exa -T --group-directories-first --colour=always -L 3 .
+        elif exists eza; then # eza is a community fork of exa (exa is unmaintained)
+            fifo_pager eza -T --group-directories-first --colour=always -L 3 .
+        else
+            fifo_pager ls -F --group-directories-first --color=always
+        fi
+        cd ..
+    elif [ "${encoding#*)}" = "binary" ]; then
+        handle_mime "$1" "$mimetype" "$ext" "bin"
+    else
+        handle_mime "$1" "$mimetype" "$ext"
+    fi
+}
+
+# --- Thumbnails (cached in NNN_PREVIEWDIR) ---------------------------------
+
+# Camera RAW files: extract the embedded JPEG (instant), else let sips render one (macOS)
+raw_to_jpg() {
+    exiftool -b -PreviewImage "$1" >"$2" 2>/dev/null
+    [ -s "$2" ] || exiftool -b -JpgFromRaw "$1" >"$2" 2>/dev/null
+    [ -s "$2" ] || sips -s format jpeg -Z "$NNN_PREVIEWWIDTH" "$1" --out "$2" >/dev/null 2>&1
+    [ -s "$2" ] || rm -f "$2"
+}
+
+is_raw() {
+    [[ "$(printf "%s" "${1##*.}" | tr '[:upper:]' '[:lower:]')" == +(arw|cr2|cr3|crw|nef|nrw|dng|orf|raf|rw2|rwl|pef|srw|srf|sr2|3fr|erf|kdc|mrw|raw|x3f|dcr|iiq) ]]
+}
+
+# gif: animate frames through ueberzug, else mpv or a still. Returns 0 if shown directly
+gif_preview() {
+    local frameprefix frames i
+    if [ -p "$FIFO_UEBERZUG" ] && exists convert; then
+        frameprefix="$NNN_PREVIEWDIR/$3/${3##*/}"
+        if [ ! -d "$NNN_PREVIEWDIR/$3" ]; then
+            mkdir -p "$NNN_PREVIEWDIR/$3"
+            convert -coalesce -resize "$NNN_PREVIEWWIDTH"x"$NNN_PREVIEWHEIGHT"\> "$3" "$frameprefix.jpg" ||
+                MAGICK_TMPDIR="/tmp" convert -coalesce -resize "$NNN_PREVIEWWIDTH"x"$NNN_PREVIEWHEIGHT"\> "$3" "$frameprefix.jpg"
+        fi
+        frames=$(($(find "$NNN_PREVIEWDIR/$3" | wc -l) - 2))
+        [ $frames -lt 0 ] && return 0
+        while true; do
+            for i in $(seq 0 $frames); do
+                image_preview "$1" "$2" "$frameprefix-$i.jpg"
+                sleep 0.1
+            done
+        done &
+        printf "%s" "$!" >"$PREVIEWPID"
+        return 0
+    elif [ -n "$NNN_PREVIEWVIDEO" ]; then
+        video_preview "$1" "$2" "$3" && return 0
+    else
+        image_preview "$1" "$2" "$3" && return 0
+    fi
+    return 1
+}
+
+# image: write a thumbnail into NNN_PREVIEWDIR, or show it directly (returns 0)
+image_thumb() {
+    if is_raw "$3" && { exists exiftool || exists sips; }; then
+        raw_to_jpg "$3" "$NNN_PREVIEWDIR/$3.jpg"
+    elif exists rsvg-convert && [[ "${3##*.}" == "svg" ]]; then
+        rsvg-convert -a -w "$NNN_PREVIEWWIDTH" -h "$NNN_PREVIEWHEIGHT" -f png -o "$NNN_PREVIEWDIR/$3.png" "$3"
+    elif exists convert; then
+        convert "$3" -flatten -resize "$NNN_PREVIEWWIDTH"x"$NNN_PREVIEWHEIGHT"\> "$NNN_PREVIEWDIR/$3.jpg"
+    else
+        image_preview "$1" "$2" "$3" && return 0
+    fi
+    return 1
+}
+
+generate_preview() {
+    local thumb="$NNN_PREVIEWDIR/$3.jpg"
+    if [ -n "$QLPATH" ] && stat "$3"; then
+        f="$(wslpath -w "$3")" && "$QLPATH" "$f" &
+    elif [ -n "$NNN_PREVIEWVIDEO" ] && [[ "$4" == +(gif|video) ]]; then
+        [ "$4" = "video" ] && args=(--start=10% --length=4) || args=()
+        video_preview "$1" "$2" "$3" "${args[@]}" && return
+    elif [ ! -f "$thumb" ] || [ -n "$(find -L "$3" -newer "$thumb")" ]; then
+        mkdir -p "$NNN_PREVIEWDIR/${3%/*}"
+        case $4 in
+        audio) ffmpeg -i "$3" -filter_complex "scale=iw*min(1\,min($NNN_PREVIEWWIDTH/iw\,ih)):-1" "$thumb" -y ;;
+        epub) gnome-epub-thumbnailer "$3" "$thumb" ;;
+        font) fontpreview -i "$3" -o "$thumb" ;;
+        gif) gif_preview "$1" "$2" "$3" && return ;;
+        image) image_thumb "$1" "$2" "$3" && return ;;
+        office)
+            libreoffice --convert-to jpg "$3" --outdir "$NNN_PREVIEWDIR/${3%/*}"
+            filename="$(printf "%s" "${3##*/}" | cut -d. -f1)"
+            mv -- "$NNN_PREVIEWDIR/${3%/*}/$filename.jpg" "$thumb"
+            ;;
+        pdf) pdftoppm -jpeg -f 1 -singlefile "$3" "$NNN_PREVIEWDIR/$3" ;;
+        djvu) ddjvu -format=ppm -page=1 "$3" "$thumb" ;;
+        video) video_preview "$1" "$2" "$3" && return ;;
+        esac
+    fi
+    if [ -f "$thumb" ]; then
+        image_preview "$1" "$2" "$thumb"
+    elif [[ "${3##*.}" == "svg" ]] && [ -f "$NNN_PREVIEWDIR/$3.png" ]; then
+        image_preview "$1" "$2" "$NNN_PREVIEWDIR/$3.png"
+    else
+        fifo_pager print_bin_info "$3"
+    fi
+} >/dev/null 2>&1
+
+# --- Image and video viewers -----------------------------------------------
+
+# Pane size in gl (rows, minus CAPROWS) and gc (columns)
+pane_size() {
+    gl=0 gc=0
+    read -r gl gc <<EOF
+$(stty size </dev/tty 2>/dev/null)
+EOF
+    [ "${gc:-0}" -gt 0 ] || gc=$(tput cols)
+    [ "${gl:-0}" -gt 0 ] || gl=$(tput lines)
+    gl=$((gl - ${CAPROWS:-0}))
+    [ "$gl" -ge 1 ] || gl=1
+}
+
+# Print a short EXIF caption on the bottom rows of the pane and reserve them (CAPROWS)
+# for the viewer. Photos: camera, lens, focal length / aperture, shutter, ISO, date.
+# Other images: size and file size.
+exif_caption() {
+    CAPROWS=0
+    [ "${NNN_PREVIEWEXIF:-1}" = 0 ] && return
+    [ -n "$1" ] && exists exiftool || return
+    local out model lens fl fn et iso date size fsize l1 l2 tl tc
+    out=$(exiftool -S -d '%Y-%m-%d %H:%M' -Model -LensModel -FocalLength -FNumber -ExposureTime \
+        -ISO -DateTimeOriginal -ImageSize -FileSize -- "$1" 2>/dev/null) || return
+    [ -n "$out" ] || return
+    exif_get() { printf '%s\n' "$out" | sed -n "s/^$1: //p" | head -1; }
+    model=$(exif_get Model) lens=$(exif_get LensModel) fl=$(exif_get FocalLength)
+    fn=$(exif_get FNumber) et=$(exif_get ExposureTime) iso=$(exif_get ISO)
+    date=$(exif_get DateTimeOriginal) size=$(exif_get ImageSize) fsize=$(exif_get FileSize)
+    fl=${fl/.0 mm/mm}
+    fn=${fn%.0}
+    l1="$model${lens:+ · $lens}${fl:+ · $fl}"
+    l2="${fn:+f/$fn  }${et:+${et}s  }${iso:+ISO $iso  }$date"
+    if [ -z "${l1// /}" ] && [ -z "${l2// /}" ]; then
+        l1="$size${fsize:+  $fsize}"
+        l2=""
+    fi
+    l1=${l1%"${l1##*[! ]}"} l2=${l2%"${l2##*[! ]}"}
+    [ -n "$l1" ] || return
+    pane_size
+    tl=$gl tc=$gc
+    [ "$tl" -gt 6 ] || return
+    if [ -n "$l2" ]; then
+        CAPROWS=2
+        printf '\033[%d;1H\033[2K\033[2m%s\033[0m' "$((tl - 1))" "${l1:0:tc}"
+        printf '\033[%d;1H\033[2K\033[2m%s\033[0m' "$tl" "${l2:0:tc}"
+    else
+        CAPROWS=1
+        printf '\033[%d;1H\033[2K\033[2m%s\033[0m' "$tl" "${l1:0:tc}"
+    fi
+    printf '\033[H' # viewers draw from the top-left
+}
+
+# Fit the image in the pane with chafa (kitty graphics forced: chafa does not detect Rex)
+img_chafa() {
+    pane_size
+    if [ "$NNN_TERMINAL" = "rex" ]; then
+        chafa -f kitty -s "${gc}x${gl}" "$1" &
+    elif [ "$NNN_TERMINAL" = "tmux" ] && [ "${NNN_TMUXKITTY:-0}" = 1 ]; then
+        # experimental: kitty graphics through tmux; needs tmux >= 3.3 and a kitty-graphics
+        # terminal (untested: Ghostty, kitty, WezTerm; shows nothing in Rex; never Terminal.app).
+        # Images may be misplaced or not cleared on redraw.
+        tmux set -p allow-passthrough on 2>/dev/null
+        chafa -f kitty --passthrough=tmux -s "${gc}x${gl}" "$1" &
+    elif [ "$NNN_TERMINAL" = "tmux" ]; then
+        # tmux hides the outer terminal: all symbol sets, truecolor only if COLORTERM says so
+        # (iSH sets none, so it gets 256 colours with ordered dithering)
+        case "$COLORTERM" in
+        truecolor | 24bit) chafa -f symbols --colors=full --symbols=all -s "${gc}x${gl}" "$1" & ;;
+        *) chafa -f symbols --colors=256 --dither=ordered --symbols=all -s "${gc}x${gl}" "$1" & ;;
+        esac
+    else
+        chafa -s "${gc}x${gl}" "$1" &
+    fi
+}
+
+# Fit the image in the pane with viu (contain)
+img_viu() {
+    pane_size
+    iw=0 ih=0
+    if exists sips; then
+        iw=$(sips -g pixelWidth "$1" 2>/dev/null | awk '/pixelWidth/{print $2}')
+        ih=$(sips -g pixelHeight "$1" 2>/dev/null | awk '/pixelHeight/{print $2}')
+    fi
+    # Terminal cells are ~2x taller than wide. Fit inside the pane (contain).
+    if [ "${iw:-0}" -gt 0 ] && [ "${ih:-0}" -gt 0 ]; then
+        maxw=$((gl * 2 * iw / ih))
+        [ "$maxw" -lt 1 ] && maxw=1
+        if [ "$gc" -le "$maxw" ]; then
+            viu -w "$gc" "$1" &
+        else
+            viu -h "$gl" "$1" &
+        fi
+    elif [ "$gc" -le "$gl" ]; then
+        viu -w "$gc" "$1" &
+    else
+        viu -h "$gl" "$1" &
+    fi
+}
+
+# chafa or viu per NNN_IMGVIEWER, the other as fallback; fails if neither exists
+img_fit() {
+    if [ "$NNN_IMGVIEWER" = "viu" ] && exists viu; then
+        img_viu "$1"
+    elif exists chafa; then
+        img_chafa "$1"
+    elif exists viu; then
+        img_viu "$1"
+    else
+        return 1
+    fi
+}
+
+image_preview() {
+    clear
+    exec >/dev/tty
+    if [ "$NNN_TERMINAL" = "kitty" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|icat) ]]; then
+        kitty +kitten icat --silent --scale-up --place "$1"x"$2"@0x0 --transfer-mode=stream --stdin=no "$3" &
+    elif [ "$NNN_TERMINAL" = "tmux" ] && [[ -n "$KITTY_LISTEN_ON" ]] && [[ "$NNN_PREVIEWIMGPROG" == +(|icat) ]]; then
+        kitty +kitten icat --silent --scale-up --place "$(($1 - 1))x$(($2 - 1))"@0x0 --transfer-mode=memory --stdin=no "$3" &
+    elif [ "$NNN_TERMINAL" = "wezterm" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|imgcat) ]]; then
+        wezterm imgcat "$3" &
+    elif exists ueberzug && [[ "$NNN_PREVIEWIMGPROG" == +(|ueberzug) ]]; then
+        ueberzug_layer "$1" "$2" "$3" && return
+    elif kitty_gfx; then
+        exif_caption "$EXIFSRC"
+        if [ -n "$NNN_PREVIEWIMGPROG" ] && exists "${NNN_PREVIEWIMGPROG%% *}"; then
+            $NNN_PREVIEWIMGPROG "$3" &
+        elif img_fit "$3"; then
+            :
+        elif exists kitty && kitty --version >/dev/null 2>&1; then
+            kitty +kitten icat --silent --scale-up --place "$1"x"$2"@0x0 --transfer-mode=stream --stdin=no "$3" &
+        else
+            fifo_pager print_bin_info "$3" && return
+        fi
+    elif exists "${NNN_PREVIEWIMGPROG%% *}"; then # can include command flags; only check first word
+        $NNN_PREVIEWIMGPROG "$3" &
+    elif exists chafa || exists viu; then
+        # tmux/other terminals (e.g. iSH): chafa picks symbols, sixel or kitty itself
+        exif_caption "$EXIFSRC"
+        img_fit "$3"
+    else
+        fifo_pager print_bin_info "$3" && return
+    fi
+    printf "%s" "$!" >"$PREVIEWPID"
+}
+
+video_preview() {
+    clear
+    exec >/dev/tty
+    if kitty_gfx; then
+        mpv --vo=kitty --profile=sw-fast --vo-kitty-use-shm=no --really-quiet "$3" &
+    elif [ -n "$NNN_PREVIEWVIDEO" ]; then
+        mpv --no-config --really-quiet --vo="$NNN_PREVIEWVIDEO" --profile=sw-fast --loop-file --no-audio "$4" "$3" &
+    else
+        ffmpegthumbnailer -m -s0 -i "$3" -o "$NNN_PREVIEWDIR/$3.jpg" || rm -- "$NNN_PREVIEWDIR/$3.jpg" &
+    fi
+    printf "%s" "$!" >"$PREVIEWPID"
+}
+
+ueberzug_layer() {
+    [ -f "$POSOFFSET" ] && read -r x y <"$POSOFFSET"
+    printf '{"action": "add", "identifier": "nnn_ueberzug", "x": %d, "y": %d, "width": "%d", "height": "%d", "scaler": "fit_contain", "path": "%s"}\n' \
+        "${x:-0}" "${y:-0}" "$1" "$2" "$3" >"$FIFO_UEBERZUG"
+}
+
+ueberzug_remove() {
+    printf '{"action": "remove", "identifier": "nnn_ueberzug"}\n' >"$FIFO_UEBERZUG"
+}
+
+# --- Preview loop (runs inside the split) ----------------------------------
+
+winch_handler() {
+    clear
+    pidkill "$PREVIEWPID"
+    if [ -p "$FIFO_UEBERZUG" ]; then
+        pkill -f "tail --follow $FIFO_UEBERZUG"
+        tail --follow "$FIFO_UEBERZUG" | ueberzug layer --silent --parser json &
+    fi
+    preview_file "$(cat "$CURSEL")"
+}
+
+preview_fifo() {
+    while read -r selection; do
+        if [ -n "$selection" ]; then
+            pidkill "$PREVIEWPID"
+            [ -p "$FIFO_UEBERZUG" ] && ueberzug_remove
+            [ -n "$KITTY_LISTEN_ON" ] && kitty +kitten icat --clear --stdin=no >/dev/tty 2>/dev/null
+            [ "$selection" = "close" ] && break
+            preview_file "$selection"
+            printf "%s" "$selection" >"$CURSEL"
+        fi
+    done <"$NNN_FIFO"
+    sleep 0.1 # make sure potential preview by winch_handler is killed
+    pkill -P "$$"
+}
+
+# Rex fades unfocused panes unless the program sets its own background. Ask for the
+# color scheme (reply: CSI ? 997 ; 1 n is dark, 2 is light) and apply the matching one.
+rex_background() {
+    local reply bg n=0
+    # A new block reports dark until Rex applies its theme; it answers OSC 11 only after that
+    while ! IFS= read -rs -t 1 -d '\' -p $'\e]11;?\e\\' reply </dev/tty 2>/dev/tty; do
+        n=$((n + 1))
+        [ "$n" -lt 2 ] || break
+    done
+    IFS= read -rs -t 1 -d n -p $'\e[?996n' reply </dev/tty 2>/dev/tty
+    case $reply in
+    *'997;1') bg=${NNN_PREVIEWBG#*,} ;;
+    *'997;2') bg=${NNN_PREVIEWBG%,*} ;;
+    *) return ;;
+    esac
+    printf '\e]11;%s\a' "$bg" >/dev/tty
+}
+
+# --- Entry point -----------------------------------------------------------
+
+if [ "$PREVIEW_MODE" -eq 1 ] 2>/dev/null; then
+    if exists ueberzug && [ "$NNN_TERMINAL" != "kitty" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|ueberzug) ]]; then
+        mkfifo "$FIFO_UEBERZUG"
+        tail --follow "$FIFO_UEBERZUG" | ueberzug layer --silent --parser json &
+    fi
+
+    printf "%s" "$PWD/$1" >"$CURSEL"
+    trap 'winch_handler' WINCH
+    trap 'rm -- "$PREVIEWPID" "$CURSEL" "$FIFO_UEBERZUG" "$FIFOPID" "$POSOFFSET" 2>/dev/null' INT HUP EXIT
+    if kitty_gfx; then
+        lastsz=""
+        n=0
+        while [ "$n" -lt 16 ]; do
+            sz=$(stty size </dev/tty 2>/dev/null) || break
+            [ "$sz" = "$lastsz" ] && [ -n "$sz" ] && break
+            lastsz=$sz
+            sleep 0.05
+            n=$((n + 1))
+        done
+    fi
+    [ "$NNN_TERMINAL" = "rex" ] && [ -n "$NNN_PREVIEWBG" ] && rex_background
+    preview_file "$PWD/$1"
+    preview_fifo &
+    WAITPID=$!
+    printf "%s" "$!" >"$FIFOPID"
+    while kill -s 0 $WAITPID; do
+        wait $WAITPID 2>/dev/null
+    done
+    exit 0
+else
+    if [ ! -r "$NNN_FIFO" ]; then
+        prompt "No FIFO available! (\$NNN_FIFO='$NNN_FIFO')\nPlease read Usage in '$0'."
+    elif [ "$KITTY_WINDOW_ID" ] && [ -z "$TMUX" ] && [ -z "$KITTY_LISTEN_ON" ]; then
+        prompt "\$KITTY_LISTEN_ON not set!\nPlease read Usage in '$0'."
+    else
+        toggle_preview "$1" &
+    fi
+fi

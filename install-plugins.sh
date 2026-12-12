@@ -22,7 +22,7 @@ keep='
 .nmv
 .pluglist
 README.md
-preview-tui
+bb-preview-tui
 .ghostty/preview-ghostty-close.applescript
 .ghostty/preview-ghostty-run.sh
 .ghostty/preview-ghostty-split.applescript
