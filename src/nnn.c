@@ -7760,25 +7760,79 @@ static void plugdesc(const char *name, char *desc, size_t size)
 	fclose(f);
 }
 
-/* scandir() filter: an executable script in the plugins folder that no key runs */
-static int unbound_plugin(const struct dirent *dp)
+/* An executable script, relative to the plugins folder, that no key runs */
+static bool is_unbound_script(const char *rel)
 {
-	const char *name = dp->d_name;
 	char file[PATH_MAX];
 	struct stat sb;
-
-	if (*name == '.')
-		return FALSE;
 
 	for (uchar_t i = 0; i < maxplug && plug && plug[i].key; ++i) {
 		const char *bound = pluginstr + plug[i].off;
 
-		if (!xstrcmp(bound + (*bound == '-'), name))
+		if (!xstrcmp(bound + (*bound == '-'), rel))
 			return FALSE;
 	}
 
-	mkpath(plgpath, name, file);
+	mkpath(plgpath, rel, file);
 	return !stat(file, &sb) && S_ISREG(sb.st_mode) && !access(file, X_OK);
+}
+
+/* Adds rel to the list if it is a plugin no key runs */
+static void add_unbound(char ***list, int *n, const char *rel)
+{
+	char **grown;
+
+	if (!is_unbound_script(rel))
+		return;
+
+	grown = realloc(*list, (*n + 1) * sizeof(**list));
+	if (!grown)
+		return;
+
+	*list = grown;
+	grown[*n] = strdup(rel);
+	if (grown[*n])
+		++*n;
+}
+
+/* Lists, sorted, the plugins no key runs: in the plugins folder and in its non-hidden sub-folders */
+static int unbound_plugins(char ***list)
+{
+	DIR *dir = opendir(plgpath), *subdir;
+	struct dirent *dp, *sp;
+	int n = 0;
+
+	*list = NULL;
+	if (!dir)
+		return 0;
+
+	while ((dp = readdir(dir))) {
+		char sub[PATH_MAX], rel[PATH_MAX];
+
+		if (dp->d_name[0] == '.')
+			continue;
+
+		mkpath(plgpath, dp->d_name, sub);
+		subdir = opendir(sub);
+		if (!subdir) {
+			add_unbound(list, &n, dp->d_name);
+			continue;
+		}
+
+		while ((sp = readdir(subdir))) {
+			if (sp->d_name[0] == '.')
+				continue;
+
+			snprintf(rel, sizeof(rel), "%s/%s", dp->d_name, sp->d_name);
+			add_unbound(list, &n, rel);
+		}
+		closedir(subdir);
+	}
+
+	closedir(dir);
+	if (n)
+		qsort(*list, n, sizeof(**list), namecmp);
+	return n;
 }
 
 /* One row of the plugin popup; a name without a description is not padded */
@@ -7804,11 +7858,11 @@ static int pick_plugkey(char *picked)
 	if (!f)
 		return ESC;
 
-	struct dirent **names = NULL; /* The plugins without a key */
-	int n = scandir(plgpath, &names, unbound_plugin, alphasort), width = sizeof("PLUGIN") - 1;
+	char **names = NULL; /* The plugins without a key */
+	int n = unbound_plugins(&names), width = sizeof("PLUGIN") - 1;
 
 	for (int i = 0; i < n; ++i)
-		width = MAX(width, (int)xstrlen(names[i]->d_name));
+		width = MAX(width, (int)xstrlen(names[i]));
 	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i)
 		width = MAX(width, (int)xstrlen(pluginstr + plug[i].off));
 
@@ -7826,8 +7880,8 @@ static int pick_plugkey(char *picked)
 	for (int i = 0; i < n; ++i) {
 		char desc[128];
 
-		plugdesc(names[i]->d_name, desc, sizeof(desc));
-		plug_row(f, "", width, names[i]->d_name, desc);
+		plugdesc(names[i], desc, sizeof(desc));
+		plug_row(f, "", width, names[i], desc);
 	}
 	fclose(f);
 
@@ -7849,7 +7903,7 @@ static int pick_plugkey(char *picked)
 		const char *name = NULL; /* The highlighted plugin's file, if it is one */
 
 		if (row >= keyed)
-			name = (row - keyed < n) ? names[row - keyed]->d_name : NULL;
+			name = (row - keyed < n) ? names[row - keyed] : NULL;
 		else if (row >= 0) {
 			name = pluginstr + plug[row].off;
 			name += (*name == '-'); /* The no-refresh flag is not part of the name */
@@ -7858,7 +7912,7 @@ static int pick_plugkey(char *picked)
 		}
 
 		if (name)
-			xstrsncpy(picked, name, NAME_MAX + 1);
+			xstrsncpy(picked, name, PATH_MAX);
 
 		if (key == '\r') {
 			if (row < 0)
@@ -12114,10 +12168,17 @@ nochange:
 			}
 
 			if (r == CONTROL('F')) { /* Show the plugin in its folder, to inspect or edit */
-				if (chdir(plgpath) == -1)
+				char *slash = strrchr(newpath, '/'), *pdir = plgpath, sub[PATH_MAX];
+
+				if (slash) { /* A plugin in a sub-folder: show that folder */
+					*slash++ = '\0';
+					mkpath(plgpath, newpath, sub);
+					pdir = sub;
+				}
+				if (chdir(pdir) == -1)
 					goto warn_nochange;
-				cdprep(lastdir, NULL, path, plgpath) ? (presel = FILTER) : (watch = TRUE);
-				xstrsncpy(lastname, newpath, NAME_MAX + 1); /* The plugin to hover */
+				cdprep(lastdir, NULL, path, pdir) ? (presel = FILTER) : (watch = TRUE);
+				xstrsncpy(lastname, slash ? slash : newpath, NAME_MAX + 1); /* The plugin to hover */
 				goto begin;
 			}
 
