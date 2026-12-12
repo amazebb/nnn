@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copy the plugins we use from plugins/ to the nnn plugin folder.
-# plugins/ stays the full upstream set; add a name to the list to install more.
+# plugins/ stays the full upstream set: list upstream plugins to install below; plugins/amazebb is copied whole.
 # Usage: ./install-plugins.sh [-c] [DEST]   (default: ~/.config/nnn/plugins)
 #   -c  delete the whole plugin folder first (asks to confirm), then install
 
@@ -22,19 +22,7 @@ keep='
 .nmv
 .pluglist
 README.md
-amazebb/preview-tui
-amazebb/.ghostty/preview-ghostty-close.applescript
-amazebb/.ghostty/preview-ghostty-run.sh
-amazebb/.ghostty/preview-ghostty-split.applescript
-amazebb/z
-amazebb/dups
-amazebb/ip
-amazebb/chksum
-amazebb/rex
-amazebb/fzhist
-amazebb/fzgit
 getplugs
-amazebb/fzpicker
 diffs
 '
 
@@ -46,9 +34,13 @@ if [ "$clean" = 1 ] && [ -d "$dest" ]; then
 	rm -rf "$dest"
 fi
 
+# Our own plugins: the whole plugins/amazebb folder
+mkdir -p "$dest/amazebb"
+cp -pR "$src/amazebb/." "$dest/amazebb/"
+
 for f in $keep; do
 	mkdir -p "$dest/$(dirname "$f")"
 	cp -p "$src/$f" "$dest/$f"
 done
 
-echo "installed $(echo "$keep" | grep -c .) plugins to $dest"
+echo "installed $(echo "$keep" | grep -c .) plugins and plugins/amazebb to $dest"
