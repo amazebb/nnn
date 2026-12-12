@@ -13452,7 +13452,13 @@ int main(int argc, char *argv[])
 			trashcmd = utils[UTIL_TRASH_CLI];
 		else if ((trashcmd[0] == '2') && (trashcmd[1] == '\0'))
 			trashcmd = utils[UTIL_GIO_TRASH];
+		else if ((trashcmd[0] == '0') && (trashcmd[1] == '\0'))
+			trashcmd = NULL;
 	}
+#ifdef __APPLE__
+	else if (access("/usr/bin/trash", X_OK) == 0)
+		trashcmd = "/usr/bin/trash";
+#endif
 
 	/* Ignore/handle certain signals */
 	struct sigaction act = {.sa_handler = sigint_handler};

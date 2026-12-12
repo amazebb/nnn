@@ -877,6 +877,7 @@ _______________ + ________________________________ + _________________
  Quick Look     | Key ;; on the hovered file       | \fBKEYBINDS\fR
  Help (?)       | Bold keys; archive, filter keys  | \fBKEYBINDS\fR
  SSH            | user@host before the top path    | \fBENVIRONMENT\fR
+ Trash (macOS)  | ^X uses /usr/bin/trash           | \fBENVIRONMENT\fR
 _______________ + ________________________________ + _________________
 .Ed
 .Pp
@@ -1193,6 +1194,8 @@ trashing files. E.g to use macOS's native `trash' command, set
 \fBNNN_TRASH="trash"\fR.
 .It
 Special value "1" and "2" for cmd will use 'trash-cli' and 'gio trash' respectively.
+.It
+On macOS, when unset, \fB/usr/bin/trash\fR is used if it exists. Set \fBNNN_TRASH=0\fR to delete with \fBrm -rf\fR instead.
 .El
 .Ed
 .Pp
