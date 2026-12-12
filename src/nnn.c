@@ -6197,6 +6197,8 @@ static void quicklook(char *file)
 }
 
 static int sizecols; /* Width of the size column, 0 when it shows nothing; set by redraw() */
+static int namemax; /* Width in cells of the longest name; set with sizecols by set_fitcols() */
+static int namepad; /* Columns around the name, as adjust_cols() last counted them */
 
 /* Text of the size column: the size, a file type indicator or nothing if hidden */
 static const char *detail_size(const struct entry *ent)
@@ -6213,6 +6215,25 @@ static const char *detail_size(const struct entry *ent)
 	return ind;
 }
 
+/* Width of a name in cells */
+static int name_width(const char *name)
+{
+	for (const char *p = name; *p; ++p)
+		if ((uchar_t)*p >= 0x80) {
+			wchar_t w[NAME_MAX + 1];
+			size_t n = mbstowcs(w, name, NAME_MAX);
+			int cols;
+
+			if (n == (size_t)-1)
+				break;
+			w[n] = L'\0';
+			cols = wcswidth(w, n);
+			return (cols >= 0) ? cols : (int)n;
+		}
+
+	return (int)xstrlen(name);
+}
+
 /* Fit the size column, and the day-only time column, to the longest entry */
 static void set_fitcols(void)
 {
@@ -6222,8 +6243,14 @@ static void set_fitcols(void)
 
 	sizecols = 0;
 	daycols = 0;
+	namemax = 0;
 	for (int r = 0; r < ndents; ++r) {
-		int len = (int)xstrlen(detail_size(&pdents[r]));
+		int len = name_width(pdents[r].name);
+
+		if (len > namemax)
+			namemax = len;
+
+		len = (int)xstrlen(detail_size(&pdents[r]));
 
 		if (len > sizecols)
 			sizecols = len;
@@ -6232,6 +6259,12 @@ static void set_fitcols(void)
 		if (len > daycols)
 			daycols = len;
 	}
+}
+
+/* Columns the listing needs to show its longest name whole: what plugins may leave to a preview */
+static int list_width(void)
+{
+	return namepad + namemax;
 }
 
 /* A young pill ends in a cap which needs a cell of its own after the time */
@@ -8286,6 +8319,7 @@ static void setexports(const char *path)
 	}
 	setenv("NNN_INCLUDE_HIDDEN", xitoa(cfg.showhidden), 1);
 	setenv("NNN_PREFER_SELECTION", xitoa(cfg.prefersel), 1);
+	setenv("NNN_LISTCOLS", xitoa(list_width()), 1);
 	setenv("PWD", path, 1);
 }
 
@@ -10432,6 +10466,8 @@ static bool detailauto; /* Detail view was switched off for a narrow screen; res
 
 static int adjust_cols(int n)
 {
+	const int total = n;
+
 	/* Calculate the number of cols available to print entry name */
 #ifdef ICONS_ENABLED
 	n -= (g_state.oldcolor ? 0 : ICON_SIZE + ICON_PADDING_LEFT_LEN + ICON_PADDING_RIGHT_LEN);
@@ -10459,7 +10495,9 @@ static int adjust_cols(int n)
 		n -= 3;
 
 	/* 2 columns for preceding space and indicator, 1 more for the trailing cap */
-	return (n - 2 - ((pill && !g_state.oldcolor) ? 1 : 0));
+	n -= 2 + ((pill && !g_state.oldcolor) ? 1 : 0);
+	namepad = total - n;
+	return n;
 }
 
 static void draw_line(int ncols)

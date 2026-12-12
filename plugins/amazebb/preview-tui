@@ -283,9 +283,16 @@ EOF
     rex)
         # Native Rex split next to nnn's block; closed later by block id only.
         if [ "$NNN_SPLIT" = "h" ]; then rdir="below"; else rdir="right"; fi
+        ratio=$NNN_SPLITSIZE
+        # Side by side: give the preview all the columns the nnn listing does not need
+        if [ "$rdir" = right ] && [ "${NNN_SPLITFIT:-1}" != 0 ] && [ "${NNN_LISTCOLS:-0}" -gt 0 ] 2>/dev/null; then
+            ratio=$((100 - (NNN_LISTCOLS + 2) * 100 / $(tput cols) - 1))
+            [ "$ratio" -lt "$NNN_SPLITSIZE" ] && ratio=$NNN_SPLITSIZE
+            [ "$ratio" -gt 80 ] && ratio=80
+        fi
         rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/n3-preview-tui-rexid.$NNN_PARENT}"
         rex split ${REX_SESSION:+-s "$REX_SESSION"} -b "$REX_BLOCK" --split="$rdir" \
-            --ratio="$NNN_SPLITSIZE" --focus=false --shell=none --json -c "$PWD" \
+            --ratio="$ratio" --focus=false --shell=none --json -c "$PWD" \
             -- env "${ENVVARS[@]}" "$SELF" "$1" 2>/dev/null |
             awk '/block_ids/{f=1;next} f&&/block:/{gsub(/[ ",]/,"");print;exit}' >"$rexid"
         if [ ! -s "$rexid" ]; then
