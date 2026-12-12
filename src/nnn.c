@@ -7748,6 +7748,17 @@ static void printkv(kv *kvarr, FILE *f, uchar_t max, uchar_t id)
 		fprintf(f, " %c: %s\n", (char)kvarr[i].key, val + kvarr[i].off);
 }
 
+/* The command of a background (!& or -!&) plugin, else NULL */
+static const char *plugcmd(const char *name)
+{
+	name += (*name == '-');
+	if (strncmp(name, "!&", 2))
+		return NULL;
+	for (name += 2; ISBLANK(*name); ++name)
+		;
+	return name;
+}
+
 /* Reads the first "# Description:" line of a plugin script, "" if there is none */
 static void plugdesc(const char *name, char *desc, size_t size)
 {
@@ -7757,8 +7768,13 @@ static void plugdesc(const char *name, char *desc, size_t size)
 	desc[0] = '\0';
 	if (*name == '-') /* The no-refresh flag is not part of the name */
 		++name;
-	if (*name == '!') /* A command, not a script */
+	if (*name == '!') { /* A command: a background one is described by its trailing comment */
+		const char *cmd = plugcmd(name), *note = cmd ? strstr(cmd, " # ") : NULL;
+
+		if (note)
+			snprintf(desc, size, "%s", note + 3);
 		return;
+	}
 
 	mkpath(plgpath, name, file);
 	f = fopen(file, "r");
@@ -7856,6 +7872,15 @@ static int unbound_plugins(char ***list)
 /* A plugin's name in the popup: without its sub-folder (a command keeps its text) */
 static const char *plugshown(const char *name)
 {
+	const char *cmd = plugcmd(name);
+
+	if (cmd) { /* A background command shows as the name of what it runs */
+		static char shown[NAME_MAX + 1];
+
+		snprintf(shown, sizeof(shown), "%.*s", (int)strcspn(cmd, " \t"), cmd);
+		return xbasename(shown);
+	}
+
 	const char *base = strrchr(name, '/');
 
 	return (!base || *name == '!' || (*name == '-' && name[1] == '!')) ? name : base + 1;

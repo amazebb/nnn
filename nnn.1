@@ -229,7 +229,8 @@ tells these sizes apart, the per-entry disk usage counter is one bit smaller tha
 256 TiB (in 512 byte blocks) instead of 512 TiB.
 .Pp
 \fB;\fR waits half a second for a plugin key, then opens a floating window that lists each plugin key with its plugin and the first line of the
-script\(aqs \fB# Description:\fR comment, followed by the plugins that have no key; its key runs a plugin, as does \fBEnter\fR on the row
+script\(aqs \fB# Description:\fR comment, followed by the plugins that have no key (a \fB!&\fR command shows as its name, described by a trailing
+\fB# comment\fR); its key runs a plugin, as does \fBEnter\fR on the row
 highlighted with the arrows; \fB^F\fR goes to the plugins folder with that plugin hovered, to
 inspect or edit it; \fBEsc\fR closes it. \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
 which fetches the catalog from GitHub).
