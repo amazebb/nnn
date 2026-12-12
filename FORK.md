@@ -111,7 +111,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
 | `I` | Display | Cycle sizes in detail mode: directories + files, files only (same as `-I`), none |
 | `C` / `Ctrl+B` | Files | Copy file name(s) / full path(s) of the selection, else the hovered entry, to the system clipboard, newline separated. `Ctrl+G` in any prompt (e.g. `n`) pastes the first copied entry. |
-| `;` | Files | List the plugin keys, plugins and descriptions in a popup; its key runs a plugin, as does `Enter` on the row highlighted with the arrows; `Ctrl+F` goes to the plugins folder with that plugin hovered, `Esc` closes (`?` still opens upstream's online plugin catalog) |
+| `;` | Files | Type a plugin key; after half a second without one, a popup lists keys, plugins and descriptions; its key runs a plugin, as does `Enter` on the row highlighted with the arrows; `Ctrl+F` goes to the plugins folder with that plugin hovered, `Esc` closes (`?` still opens upstream's online plugin catalog) |
 | `D` | Files | Disk usage of the selected entries in the listing, else the hovered one; directories show it in the size column, even when `I` hides directory sizes (without the detail view the total of files and directories is shown in a message; works in du mode; recalculates each time, `Ctrl+C` aborts, values last until the directory reloads) |
 
 #### Changed behavior of existing keys
@@ -121,7 +121,6 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `t` then `t` / `s` / `e` | Sets that sort key instead of toggling it off |
 | `t` then `T` / `S` / `E` | Sets that sort key reversed (`T` is oldest first) |
 | `t` then `c` | Resets to the default sort order |
-| `Ctrl+G` | Runs the plugin bound to `g` (as `Alt+g`) instead of quit and cd, which `q` does when `NNN_TMPFILE` is set; in picker mode it still quits without picking |
 | `p` / `v` with nothing selected | Floating help; Enter opens the editor, q/Esc cancels |
 | `f` popup, `j` `n` / `k` `p` | Listing highlight follows the hovered file |
 | `o` / `Ctrl+O` | Shows `command not found` when the typed command is not an executable on `PATH` (it is run without a shell, so aliases do not work); upstream silently did nothing. Choosing Gui also detaches stdin (so a terminal app started by mistake cannot steal keystrokes) and shows `launched <cmd> (no terminal; terminal apps need c)` |

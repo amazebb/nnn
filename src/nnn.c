@@ -198,6 +198,7 @@
 #define RFILTER         '\\'
 #define CASE            ':'
 #define MSGWAIT         '$'
+#define PLUG_POPUP_DELAY 500 /* ms to type a plugin key before the popup opens */
 #define MSGDONE         (KEY_MAX + 1) /* A display toggle's message timed out: redraw, keep the entries */
 
 /* Terminal focus reports (DEC mode 1004), asked for only while the main view waits for a key */
@@ -7873,7 +7874,7 @@ static void plug_row(FILE *f, const char *key, int width, const char *name, cons
  */
 static int pick_plugkey(char *picked)
 {
-	enum { PLUG_ROW = 3 }; /* The first plugin row, after the header, ; and ? */
+	enum { PLUG_ROW = 2 }; /* The first plugin row, after the header and ? */
 	int keyed = 0;
 	char *buf = NULL;
 	size_t len = 0;
@@ -7940,7 +7941,7 @@ static int pick_plugkey(char *picked)
 
 		if (key == '\r') {
 			if (row < 0)
-				key = (fw_sel == 1) ? ';' : '?';
+				key = '?';
 			else if (row < keyed)
 				key = (uchar_t)plug[row].key;
 			else if (!name)
@@ -8110,6 +8111,7 @@ static void show_help(const char *path)
 	"a1-8  Context%11(Sh)Tab  Cycle/new context\n"
 	"4q Alt+Esc  Quit context%12R  Reopen context\n"
 	"7Esc ^Q  Quit%20Q  Pick/err, quit\n"
+	"b^G  QuitCD\n"
 	"0\n"
 	"1FILTER & PROMPT\n"
 	"c/  Filter (/: see below)%02^N  Toggle type-to-nav\n"
@@ -8140,7 +8142,7 @@ static void show_help(const char *path)
 	"cC  Copy name%14^B  Copy path\n"
 	"0\n"
 	"1MISC\n"
-	"4; Alt+key  Run plugin%13^G  Plugin g\n"
+	"4; Alt+key  Run plugin\n"
 	"9! ^]  Shell%19]  Cmd prompt\n"
 	"c=  Launch app%14s  Manage session\n"
 	"cc  Connect remote%10u  Unmount remote/archive\n"
@@ -11090,12 +11092,6 @@ nochange:
 		if (presel)
 			presel = 0;
 
-		/* ^G runs the plugin bound to g, as Alt+g does; in picker mode it still quits */
-		if (sel == SEL_QUITCD && !g_state.picker) {
-			sel = SEL_PLUGIN;
-			pkey = 'g';
-		}
-
 		switch (sel) {
 #ifndef NOMOUSE
 		case SEL_CLICK:
@@ -12189,10 +12185,19 @@ nochange:
 
 			lazy_parse_plug();
 			if (!pkey) {
-				do /* Esc, Enter and ? are not plugin keys; any other key must be one */
+				wint_t wc = 0;
+
+				/* A key typed in time (or sent by Alt+key) runs without the popup */
+				timeout(PLUG_POPUP_DELAY);
+				r = (get_wch(&wc) == OK && wc <= 0x7f) ? (int)wc : 0;
+				settimeout();
+
+				/* Esc and ? are not plugin keys; any other key must be one */
+				while (r != ESC && r != '?' && (!r || !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG))) {
 					r = pick_plugkey(newpath);
-				while (r != ESC && r != '\r' && r != '?' && r != CONTROL('F')
-				       && !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG));
+					if (r == '\r' || r == CONTROL('F')) /* Act on the highlighted row */
+						break;
+				}
 			} else {
 				r = pkey;
 				pkey = '\0';
