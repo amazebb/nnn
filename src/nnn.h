@@ -319,7 +319,7 @@ static struct key bindings[] = {
 	{ 'R',            SEL_REOPENCTX },
 	/* Quit a context */
 	{ 'q',            SEL_QUITCTX },
-	/* Change dir on quit */
+	/* Plugin g; in picker mode, quit without picking */
 	{ CONTROL('G'),   SEL_QUITCD },
 	/* Quit */
 	{ CONTROL('Q'),   SEL_QUIT },

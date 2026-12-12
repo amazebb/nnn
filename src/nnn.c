@@ -8123,7 +8123,7 @@ static void show_help(const char *path)
 	      "8B (,)  Book(mark)%11b ^/  Select bookmark\n"
 		"a1-8  Context%11(Sh)Tab  Cycle/new context\n"
 	    "62Esc ^Q  Quit%19^y  Next young\n"
-		 "b^G  QuitCD%18Q  Pick/err, quit\n"
+		 "b^G  Plugin g%16Q  Pick/err, quit\n"
 	  "4q Alt+Esc  Quit context%12R  Reopen context\n"
 	"0\n"
 	"1FILTER & PROMPT\n"
@@ -11104,6 +11104,12 @@ nochange:
 		sel = nextsel(presel);
 		if (presel)
 			presel = 0;
+
+		/* ^G runs the plugin bound to g, as Alt+g does; in picker mode it still quits */
+		if (sel == SEL_QUITCD && !g_state.picker) {
+			sel = SEL_PLUGIN;
+			pkey = 'g';
+		}
 
 		switch (sel) {
 #ifndef NOMOUSE
