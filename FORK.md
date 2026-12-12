@@ -113,7 +113,6 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `C` / `Ctrl+B` | Files | Copy file name(s) / full path(s) of the selection, else the hovered entry, to the system clipboard, newline separated. `Ctrl+G` in any prompt (e.g. `n`) pastes the first copied entry. |
 | `;` | Files | List the plugin keys, plugins and descriptions in a popup; its key runs a plugin, as does `Enter` on the row highlighted with the arrows; `Ctrl+F` goes to the plugins folder with that plugin hovered, `Esc` closes (`?` still opens upstream's online plugin catalog) |
 | `D` | Files | Disk usage of the selected entries in the listing, else the hovered one; directories show it in the size column, even when `I` hides directory sizes (without the detail view the total of files and directories is shown in a message; works in du mode; recalculates each time, `Ctrl+C` aborts, values last until the directory reloads) |
-| `;;` | Files | macOS Quick Look of the hovered file (`qlmanage -p`), raised in front of the terminal. First use may prompt for Automation permission (System Events). |
 
 #### Changed behavior of existing keys
 

@@ -183,7 +183,6 @@ _________ + ____________________________________________________________
  *        | Toggle the executable bit
  >        | Export the file list of the directory to a file
  Esc      | Send the hovered path to NNN_FIFO; a second Esc quits
- ;;       | macOS Quick Look of the hovered file
  D        | Disk usage of the selected entries, else the hovered one
 _________ + ____________________________________________________________
 .Ed
@@ -197,7 +196,7 @@ is inserted.
 
  Key     | Function
 ________ + ___________________________________________
- ;       | List the plugins and run one by its key; ;; is Quick Look
+ ;       | List the plugins and run one by its key
  Alt+key | Run that plugin without the popup
  =       | Launch a GUI application
  ! , ^]  | Spawn a shell in the current directory
@@ -212,10 +211,6 @@ ________ + ___________________________________________
  ?       | Show help and configuration
 ________ + ___________________________________________
 .Ed
-.Pp
-On macOS, \fB;;\fR (the plugin key twice) opens the hovered file in Quick Look (\fBqlmanage\~-p\fR) and
-brings its window to the front. The first use may ask for Automation permission
-to control System Events.
 .Pp
 \fB]\fR opens a command prompt that shows the name of \fBSHELL\fR (\fBsh\fR if unset), such as
 \fBzsh\fR. Each line runs on its own as \fB$SHELL \-c\fR, so aliases from the shell's startup file for
@@ -236,7 +231,7 @@ tells these sizes apart, the per-entry disk usage counter is one bit smaller tha
 \fB;\fR opens a floating window that lists each plugin key with its plugin and the first line of the
 script\(aqs \fB# Description:\fR comment, followed by the plugins that have no key; its key runs a plugin, as does \fBEnter\fR on the row
 highlighted with the arrows; \fB^F\fR goes to the plugins folder with that plugin hovered, to
-inspect or edit it; \fBEsc\fR closes it. \fB;\fR is Quick Look, \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
+inspect or edit it; \fBEsc\fR closes it. \fB?\fR lists the plugins available online (upstream\(aqs \fB.pluglist\fR,
 which fetches the catalog from GitHub).
 .Sh OPTIONS
 .Pp
@@ -874,7 +869,7 @@ _______________ + ________________________________ + _________________
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR
  Bookmarks      | Esc goes back                    | \fBBOOKMARKS\fR
  Clipboard      | C, ^B copy names and paths       | \fBKEYBINDS\fR
- Quick Look     | Key ;; on the hovered file       | \fBKEYBINDS\fR
+ Quick Look     | Plugin, no longer built in (;;)  | \fBCHANGES\fR
  Help (?)       | Bold keys; archive, filter keys  | \fBKEYBINDS\fR
  SSH            | user@host before the top path    | \fBENVIRONMENT\fR
  Hidden (macOS) | . also hides Finder-hidden      | \fBKEYBINDS\fR
@@ -890,6 +885,9 @@ Plugins added by the fork live in the \fBplugins\fR folder of the repository nex
 - \fBamazebb/z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
 .br
 - \fBamazebb/finder\fR jumps to a Finder sidebar favorite picked in \fBfzf\fR (macOS)
+.br
+- \fBamazebb/ql\fR opens the hovered file in macOS Quick Look (\fBqlmanage\~-p\fR) and raises its window; the
+first use may ask for Automation permission to control System Events
 .br
 - \fBamazebb/rex\fR lists Rex hosts, then the sessions of the chosen one: Enter switches, \fB^X\fR kills,
 \fB^N\fR creates (needs \fBrex\fR and \fBjq\fR)

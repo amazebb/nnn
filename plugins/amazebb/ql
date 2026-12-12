@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+
+# Description: Quick Look the hovered file (macOS)
+#
+# qlmanage opens behind the terminal, so its window is raised once it exists. Bind with a leading "-"
+# (no directory reload): the preview runs on its own and nnn stays usable.
+
+command -v qlmanage >/dev/null || { printf 'Quick Look needs macOS. Press Enter ' >&2; read -r _; exit 1; }
+[ -e "$1" ] || exit 0
+
+nohup sh -c 'qlmanage -p "$0" & sleep 0.15
+	osascript -e "tell application \"System Events\" to set frontmost of process \"qlmanage\" to true"
+	wait' "$PWD/$1" >/dev/null 2>&1 </dev/null &

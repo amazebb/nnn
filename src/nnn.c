@@ -6182,20 +6182,6 @@ static inline void printent_name(const struct entry *ent, uint_t namecols)
 }
 #endif
 
-/* macOS Quick Look of a file; opens behind the terminal, so raise it once its window exists */
-static void quicklook(char *file)
-{
-#ifdef __APPLE__
-	spawn("sh", "-c",
-	      "qlmanage -p \"$0\" >/dev/null 2>&1 & sleep 0.15; "
-	      "osascript -e 'tell application \"System Events\" to set frontmost of process \"qlmanage\" to true' >/dev/null 2>&1; wait",
-	      file, F_NOTRACE | F_NOSTDIN | F_NOWAIT);
-#else
-	(void)file;
-	gitstat_notice = "quick look: macOS only";
-#endif
-}
-
 static int sizecols; /* Width of the size column, 0 when it shows nothing; set by redraw() */
 static int namepad; /* Columns around the name, details included, as adjust_cols() last counted them */
 
@@ -7906,7 +7892,6 @@ static int pick_plugkey(char *picked)
 		width = MAX(width, (int)xstrlen(plugshown(pluginstr + plug[i].off)));
 
 	plug_row(f, "KEY", width, "PLUGIN", "DESCRIPTION");
-	plug_row(f, ";", width, "", "Quick Look of the hovered file (macOS)");
 	plug_row(f, "?", width, "", "Available plugins (online catalog)");
 
 	for (uchar_t i = 0; i < maxplug && plug[i].key; ++i, ++keyed) {
@@ -8153,7 +8138,6 @@ static void show_help(const char *path)
 	"9x ^X  Delete or trash%07Esc  Send to FIFO\n"
 	"cX  Delete (rm -rf)%09D  Dir disk usage\n"
 	"cC  Copy name%14^B  Copy path\n"
-	"b;;  Quick Look (macOS)\n"
 	"0\n"
 	"1MISC\n"
 	"4; Alt+key  Run plugin%13^G  Plugin g\n"
@@ -12205,9 +12189,9 @@ nochange:
 
 			lazy_parse_plug();
 			if (!pkey) {
-				do /* Esc, Enter, ; and ? are not plugin keys; any other key must be one */
+				do /* Esc, Enter and ? are not plugin keys; any other key must be one */
 					r = pick_plugkey(newpath);
-				while (r != ESC && r != '\r' && r != ';' && r != '?' && r != CONTROL('F')
+				while (r != ESC && r != '\r' && r != '?' && r != CONTROL('F')
 				       && !get_kv_val(plug, NULL, r, maxplug, NNN_PLUG));
 			} else {
 				r = pkey;
@@ -12216,14 +12200,6 @@ nochange:
 
 			if (r == ESC)
 				goto statusbar_nochange;
-
-			if (r == ';') { /* ;; is Quick Look (not a plugin) */
-				if (ndents) {
-					mkpath(path, pdents[cur].name, newpath);
-					quicklook(newpath);
-				}
-				continue;
-			}
 
 			if (r == CONTROL('F')) { /* Show the plugin in its folder, to inspect or edit */
 				char *slash = strrchr(newpath, '/'), *pdir = plgpath, sub[PATH_MAX];

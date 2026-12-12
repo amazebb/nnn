@@ -33,7 +33,7 @@ This file is the session brief. Keep it current: when a durable project fact cha
 Behavior is documented in `nnn.1` (CHANGES) and `src/nnn.c`; only the non-obvious rules are kept here.
 
 - Mouse: a trackpad tap arrives as `BUTTONn_CLICKED` (press and release together), mapped to `_PRESSED` in `SEL_CLICK`. Wheel scrolling needs `NCURSES_MOUSE_VERSION > 1`; macOS system ncurses is 1, so on Darwin the `Makefile` links Homebrew ncurses when installed, else the system one (`O_BREWNCURSES=0` forces the system one). Options do not trigger a rebuild: `make -B` (`deploy` cleans first).
-- `;` is never a plugin key: `;;` (macOS Quick Look via `qlmanage -p`, raised with osascript after `sleep 0.15`) is handled in `nnn.c` without a plugin.
+- Quick Look is the plugin `amazebb/ql` (`;l`, bound in `n3` as `l:-amazebb/ql`), not built in.
 - In `$HOME`, git (`-G`, `i`) uses the bare `~/.dotfiles` repo.
 - Top-line git segment: summary and tracked flag come from `zsh -f -c 'source …/site-functions/dotfiles/dotfiles --print-status'` via fork/exec argv; no segment if that file is missing.
 - `NNN_FCOLORS` slots 13/14 are the detail time/size colors; icon pairs start at `C_SIZ + 1`.

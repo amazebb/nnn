@@ -25,7 +25,7 @@ Compact dates, optional sizes and permissions, and folder sizes on demand with <
 
 ### [New keys](changes.html#keys)
 
-Quick Look with <kbd>;</kbd><kbd>;</kbd>, copy names and paths, and more.
+Copy names and paths, and more.
 
 ### [Richer previews](https://github.com/amazebb/nnn/blob/amazebb/plugins/preview-tui)
 
