@@ -198,6 +198,8 @@
 #define RFILTER         '\\'
 #define CASE            ':'
 #define MSGWAIT         '$'
+#define SYNC_BEGIN      "\033[?2026h" /* The terminal shows nothing until SYNC_END (ignored if unknown) */
+#define SYNC_END        "\033[?2026l"
 #define PLUG_POPUP_DELAY 500 /* ms to type a plugin key before the popup opens */
 #define MSGDONE         (KEY_MAX + 1) /* A display toggle's message timed out: redraw, keep the entries */
 
@@ -1110,7 +1112,7 @@ static inline bool selforparent(const char *path);
 static void dirwalk(char *path, int entnum, bool mountpoint, bool no_aggregate);
 static void spawn_sh_exec(char *cmd);
 static void move_cursor_next(void);
-static void focus_report(const char *mode);
+static void term_write(const char *mode);
 
 /* Functions */
 
@@ -1123,7 +1125,7 @@ static void sigint_handler(int sig)
 static void clean_exit_sighandler(int sig)
 {
 	(void) sig;
-	focus_report(FOCUS_REPORT_OFF);
+	term_write(FOCUS_REPORT_OFF);
 	exitcurses();
 	/* This triggers cleanup() thanks to atexit() */
 	exit(EXIT_SUCCESS);
@@ -4246,7 +4248,7 @@ static inline int handle_event(void)
 static bool noticeredraw; /* The pending message belongs to a display toggle (. I M) */
 static bool noticelong; /* Keep the pending message up for 2s (. i I) */
 
-static void focus_report(const char *mode)
+static void term_write(const char *mode)
 {
 	/* The picker draws on stderr */
 	ssize_t r = write(g_state.picker ? STDERR_FILENO : STDOUT_FILENO, mode, xstrlen(mode));
@@ -4279,9 +4281,9 @@ static int nextsel(int presel)
 try_quit:
 		if (longwait)
 			timeout(2000);
-		focus_report(FOCUS_REPORT_ON);
+		term_write(FOCUS_REPORT_ON);
 		i = get_wch(&c);
-		focus_report(FOCUS_REPORT_OFF);
+		term_write(FOCUS_REPORT_OFF);
 		if (longwait) {
 			longwait = FALSE;
 			settimeout();
@@ -10523,6 +10525,9 @@ static void draw_line(int ncols)
 
 	ncols = adjust_cols(ncols);
 
+	/* The rows are blanked and flushed before they are drawn: hide that, or they flicker */
+	term_write(SYNC_BEGIN);
+
 	if (g_state.oldcolor && (pdents[last].flags & DIR_OR_DIRLNK)) {
 		attron(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
 		dir = TRUE;
@@ -10551,6 +10556,8 @@ static void draw_line(int ncols)
 		attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
 
 	markhovered();
+	refresh();
+	term_write(SYNC_END);
 }
 
 static bool sshid_done;
