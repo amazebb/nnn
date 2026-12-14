@@ -97,6 +97,7 @@
 #endif
 #include <signal.h>
 #include <spawn.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1074,7 +1075,8 @@ static haiku_nm_h haiku_hnd;
 /* Function macros */
 #define tolastln() move(xlines - 1, 0)
 #define tocursor() move(cur + 2 - curscroll, 0)
-#define exitcurses() endwin()
+#define exitcurses() (img_clear(), endwin())
+static void img_clear(void);
 #define istopdir(path) ((path)[1] == '\0' && (path)[0] == '/')
 #define settimeout() timeout(1000)
 #define cleartimeout() timeout(-1)
@@ -3229,6 +3231,89 @@ static int spawn_redirected(char *file, char *const argv[], int inputfd, int out
 	return spawn_status;
 }
 
+/* Image in the preview pane: kitty graphics written past curses by chafa */
+static char imgpath[PATH_MAX];
+static char imgsize[24];
+static int imgcol; /* 1-based terminal column */
+static bool imgpending, imgshown, imgkitty;
+
+static void img_clear(void)
+{
+	imgpending = FALSE;
+	if (!imgshown)
+		return;
+
+	if (!imgkitty) /* Block characters curses does not know about */
+		wredrawln(stdscr, 0, LINES);
+	else if (write(STDOUT_FILENO, "\033_Ga=d,d=A\033\\", 12) != 12)
+		return;
+	imgshown = FALSE;
+}
+
+static bool is_image(const char *path)
+{
+	static const char * const exts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"};
+	const char *ext = strrchr(path, '.');
+
+	if (!ext || !isatty(STDOUT_FILENO))
+		return FALSE;
+
+	for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); ++i)
+		if (!strcasecmp(ext + 1, exts[i]))
+			return TRUE;
+	return FALSE;
+}
+
+/* Draw a pending image, unless keys are still arriving */
+static void img_draw(void)
+{
+	struct pollfd pfd = {STDIN_FILENO, POLLIN, 0};
+
+	if (!imgpending)
+		return;
+	refresh();
+	if (poll(&pfd, 1, 50) > 0)
+		return;
+	imgpending = FALSE;
+
+	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
+
+	imgkitty = getenv("KITTY_WINDOW_ID")
+		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
+				|| !strcmp(term, "WezTerm")));
+
+	char *argv[] = {"chafa", "-f", imgkitty ? "kitty" : "symbols",
+			"-c", (imgkitty || (ct && !strcmp(ct, "truecolor"))) ? "full" : "240",
+			"--relative=on", "--probe=off", "--polite=on", "--animate=off",
+			"-s", imgsize, imgpath, NULL};
+	char pos[24];
+	posix_spawn_file_actions_t actions;
+	pid_t pid;
+
+	if (posix_spawn_file_actions_init(&actions))
+		return;
+	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+
+	/* Save the cursor, go to the pane, draw, restore */
+	snprintf(pos, sizeof(pos), "\0337\033[2;%dH", imgcol);
+	term_write(pos);
+	int err = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
+
+	if (!err) {
+		while (waitpid(pid, NULL, 0) == -1 && errno == EINTR)
+			;
+		imgshown = TRUE;
+	}
+	term_write("\0338");
+	posix_spawn_file_actions_destroy(&actions);
+
+	if (err) {
+		mvaddstr(1, imgcol - 1, "[chafa not found]");
+		refresh();
+	}
+}
+
 /* Get program name from env var, else return fallback program */
 static char *xgetenv(const char * const name, char *fallback)
 {
@@ -4281,6 +4366,7 @@ static int nextsel(int presel)
 try_quit:
 		if (longwait)
 			timeout(2000);
+		img_draw();
 		term_write(FOCUS_REPORT_ON);
 		i = get_wch(&c);
 		term_write(FOCUS_REPORT_OFF);
@@ -4600,7 +4686,7 @@ static int filterentries(char *path, char *lastname)
 #endif
 	showfilter(ln);
 
-	while ((r = get_wch(ch)) != ERR) {
+	while ((img_draw(), r = get_wch(ch)) != ERR) {
 		//DPRINTF_D(*ch);
 		//DPRINTF_S(keyname(*ch));
 
@@ -6988,6 +7074,10 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	if (!win)
 		return FALSE;
 
+	bool hadimg = imgshown || imgpending;
+
+	img_clear(); /* It would cover the popup */
+	refresh();
 	keypad(win, TRUE); /* Enable special keys */
 
 	/* Rounded corners: top-left, top-right, bottom-left, bottom-right */
@@ -7235,6 +7325,7 @@ static bool show_content_in_floating_window(char *content, size_t content_len, e
 	}
 
 	delwin(win);
+	imgpending = hadimg;
 	if (perfile && action && (*action == SEL_NEXT || *action == SEL_PREV))
 		return TRUE; /* The next popup repaints everything at once */
 	/* Force stdscr back onto the terminal so a later endwin/refresh
@@ -10316,6 +10407,16 @@ static void preview_pane(const char *path)
 	char fpath[PATH_MAX];
 	mkpath(path, pdents[cur].name, fpath);
 
+	struct stat isb;
+
+	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
+		xstrsncpy(imgpath, fpath, PATH_MAX);
+		imgcol = PREVIEW_COL + 1;
+		snprintf(imgsize, sizeof(imgsize), "%dx%d", previewwidth, xlines - 3);
+		imgpending = TRUE;
+		return;
+	}
+
 	/* Auto-detect .npreview plugin */
 	if (!previewer) {
 		previewer = malloc(PATH_MAX); /* mkpath() needs PATH_MAX and adds a '/' */
@@ -10591,6 +10692,8 @@ static void redraw(char *path)
 	getmaxyx(stdscr, xlines, xcols);
 
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
+	img_clear();
+
 	/* Limit listing width when preview pane is active */
 	if (cfg.preview && PREVIEW_FITS) {
 		int listcols = PREVIEW_BORDER_COL;
