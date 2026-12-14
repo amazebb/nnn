@@ -3235,18 +3235,48 @@ static int spawn_redirected(char *file, char *const argv[], int inputfd, int out
 /* Image in the preview pane: kitty graphics written past curses by chafa */
 static char imgpath[PATH_MAX];
 static int imgcol, imgw, imgh; /* Pane: 1-based column, cells */
-static bool imgpending, imgshown, imgkitty;
+static bool imgpending, imgshown, imgkitty; /* pending: wanted, not yet drawn */
+
+/* The running chafa: its output pipe (-1 if none) and what was read so far */
+static int imgfd = -1;
+static pid_t imgpid;
+static char *imgbuf;
+static size_t imglen, imgcap;
+
+/* Wait for chafa; TRUE if all of its output is in imgbuf */
+static bool img_reap(void)
+{
+	int status = 0;
+
+	close(imgfd);
+	imgfd = -1;
+	while (waitpid(imgpid, &status, 0) == -1 && errno == EINTR)
+		;
+	return !status && imglen; /* Failed or killed: it may be cut off */
+}
+
+static void img_cancel(void)
+{
+	imgpending = FALSE;
+	if (imgfd < 0)
+		return;
+
+	kill(imgpid, SIGKILL);
+	img_reap();
+	free(imgbuf);
+	imgbuf = NULL;
+}
 
 static void img_clear(void)
 {
-	imgpending = FALSE;
+	img_cancel();
 	if (!imgshown)
 		return;
 
 	if (!imgkitty) /* Block characters curses does not know about */
 		wredrawln(stdscr, 0, LINES);
-	else if (write(STDOUT_FILENO, "\033_Ga=d,d=A\033\\", 12) != 12)
-		return;
+	else
+		term_write("\033_Ga=d,d=A\033\\");
 	imgshown = FALSE;
 }
 
@@ -3264,111 +3294,57 @@ static bool is_image(const char *path)
 	return FALSE;
 }
 
-/* Run argv and return all of its stdout, or NULL; err is set if it did not start */
-static char *capture(char *const argv[], size_t *len, int *err)
+/* Start chafa on imgpath; FALSE if it cannot be run */
+static bool img_start(void)
 {
-	char *buf = NULL, *tmp;
-	size_t cap = 0;
-	int pipefd[2];
-	posix_spawn_file_actions_t actions;
-	pid_t pid;
-
-	*len = 0;
-	*err = 0;
-	if (pipe(pipefd))
-		return NULL;
-	if (posix_spawn_file_actions_init(&actions)) {
-		close(pipefd[0]);
-		close(pipefd[1]);
-		return NULL;
-	}
-	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
-	posix_spawn_file_actions_addclose(&actions, pipefd[0]);
-	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
-	*err = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
-	posix_spawn_file_actions_destroy(&actions);
-	close(pipefd[1]);
-
-	while (!*err) {
-		if (*len == cap) {
-			tmp = realloc(buf, cap += 1 << 20);
-			if (!tmp) { /* A cut off sequence would wedge the terminal */
-				*len = 0;
-				break;
-			}
-			buf = tmp;
-		}
-
-		ssize_t n = read(pipefd[0], buf + *len, cap - *len);
-
-		if (n > 0)
-			*len += n;
-		else if (!n) {
-			break;
-		} else if (errno != EINTR) {
-			*len = 0;
-			break;
-		}
-	}
-	close(pipefd[0]);
-	if (!*err) {
-		int status = 0;
-
-		while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
-			;
-		if (status) /* Failed or killed: the output may be cut off */
-			*len = 0;
-	}
-
-	if (!*len) {
-		free(buf);
-		return NULL;
-	}
-	return buf;
-}
-
-/* Draw a pending image, unless keys are still arriving */
-static void img_draw(void)
-{
-	struct pollfd pfd = {STDIN_FILENO, POLLIN, 0};
-
-	if (!imgpending)
-		return;
-	refresh();
-	if (poll(&pfd, 1, 50) > 0)
-		return;
-	imgpending = FALSE;
-
 	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
 
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
 				|| !strcmp(term, "WezTerm")));
 
-	char size[24], seq[48];
+	char size[24];
 	char *argv[] = {"chafa", "-f", imgkitty ? "kitty" : "symbols",
 			"-c", (imgkitty || (ct && !strcmp(ct, "truecolor"))) ? "full" : "240",
 			"--relative=on", "--probe=off", "--polite=on", "--animate=off",
 			"-s", size, imgpath, NULL};
+	posix_spawn_file_actions_t actions;
+	int pipefd[2];
+
 	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
+	if (pipe(pipefd))
+		return FALSE;
+	fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
+	if (posix_spawn_file_actions_init(&actions)) {
+		close(pipefd[0]);
+		close(pipefd[1]);
+		return FALSE;
+	}
+	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 
-	size_t len;
-	int err;
-	/* Collect the whole image first, so the old one stays up meanwhile */
-	char *buf = capture(argv, &len, &err);
+	int err = posix_spawnp(&imgpid, argv[0], &actions, NULL, argv, environ);
 
-	if (!buf) {
-		img_clear();
-		if (err)
-			mvaddstr(1, imgcol - 1, "[chafa not found]");
-		refresh();
-		return;
+	posix_spawn_file_actions_destroy(&actions);
+	close(pipefd[1]);
+	if (err) {
+		close(pipefd[0]);
+		return FALSE;
 	}
 
-	/* Swap in one synchronized update, keeping the curses cursor */
-	term_write("\033[?2026h\0337");
+	imgfd = pipefd[0];
+	imglen = imgcap = 0;
+	return TRUE;
+}
+
+/* Replace what is in the pane with imgbuf in one synchronized update */
+static void img_show(void)
+{
+	char seq[48];
+
+	term_write("\033[?2026h\0337"); /* And keep the curses cursor */
 	if (imgkitty)
 		term_write("\033_Ga=d,d=A\033\\");
 	else
@@ -3378,10 +3354,65 @@ static void img_draw(void)
 		}
 	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
 	term_write(seq);
-	term_write_len(buf, len);
+	term_write_len(imgbuf, imglen);
 	term_write("\0338\033[?2026l");
 	imgshown = TRUE;
-	free(buf);
+}
+
+/*
+ * Draw a pending image. Returns as soon as a key arrives, leaving chafa running
+ * for the next call; redraw() kills it if the image is no longer wanted.
+ */
+static void img_draw(void)
+{
+	struct pollfd pfd[2] = {{STDIN_FILENO, POLLIN, 0}, {-1, POLLIN, 0}};
+
+	if (!imgpending)
+		return;
+
+	if (imgfd < 0) {
+		refresh();
+		if (poll(pfd, 1, 50)) /* Only scrolling past */
+			return;
+		if (!img_start()) {
+			img_clear();
+			mvaddstr(1, imgcol - 1, "[chafa not found]");
+			refresh();
+			return;
+		}
+	}
+
+	pfd[1].fd = imgfd;
+	while (poll(pfd, 2, -1) > 0 && !pfd[0].revents) {
+		if (imglen == imgcap) {
+			char *tmp = realloc(imgbuf, imgcap + (1 << 20));
+
+			if (!tmp) {
+				img_clear();
+				return;
+			}
+			imgbuf = tmp;
+			imgcap += 1 << 20;
+		}
+
+		ssize_t n = read(imgfd, imgbuf + imglen, imgcap - imglen);
+
+		if (n > 0) {
+			imglen += n;
+		} else if (!n) {
+			imgpending = FALSE;
+			if (img_reap())
+				img_show();
+			else
+				img_clear();
+			free(imgbuf);
+			imgbuf = NULL;
+			return;
+		} else if (errno != EINTR) {
+			img_clear();
+			return;
+		}
+	}
 }
 
 /* Get program name from env var, else return fallback program */
@@ -10801,7 +10832,7 @@ static void redraw(char *path)
 	getmaxyx(stdscr, xlines, xcols);
 
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
-	imgpending = FALSE; /* preview_pane() queues it again */
+	img_cancel(); /* preview_pane() queues it again */
 
 	int i, j = 1;
 
