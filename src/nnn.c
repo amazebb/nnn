@@ -3242,6 +3242,66 @@ static int imgfd = -1;
 static pid_t imgpid;
 static char *imgbuf;
 static size_t imglen, imgcap;
+static time_t imgmtime; /* Of the file in imgpath, with its size */
+static off_t imgbytes;
+
+/* chafa output of the last images shown, most recent first; freed when P is off */
+#define IMG_CACHE 10
+static struct imgent {
+	char *path, *buf;
+	size_t len;
+	time_t mtime;
+	off_t bytes;
+	int w, h;
+} imgcache[IMG_CACHE];
+
+static void img_drop(struct imgent *e)
+{
+	free(e->path);
+	free(e->buf);
+	memset(e, 0, sizeof(*e));
+}
+
+static void img_forget(void)
+{
+	for (int i = 0; i < IMG_CACHE; ++i)
+		img_drop(&imgcache[i]);
+}
+
+/* The entry for the queued image, moved to the front, or NULL */
+static struct imgent *img_find(void)
+{
+	for (int i = 0; i < IMG_CACHE && imgcache[i].path; ++i) {
+		struct imgent e = imgcache[i];
+
+		if (e.mtime == imgmtime && e.bytes == imgbytes && e.w == imgw
+		    && e.h == imgh && !strcmp(e.path, imgpath)) {
+			memmove(imgcache + 1, imgcache, i * sizeof(e));
+			imgcache[0] = e;
+			return imgcache;
+		}
+	}
+	return NULL;
+}
+
+/* Take over imgbuf as the newest entry */
+static void img_keep(void)
+{
+	const char *env = getenv("NNN_IMGCACHE");
+	/* NNN_IMGCACHE=0: run chafa every time */
+	char *path = env && !strcmp(env, "0") ? NULL : strdup(imgpath);
+	char *fit = realloc(imgbuf, imglen);
+
+	if (fit)
+		imgbuf = fit;
+	if (path) {
+		img_drop(&imgcache[IMG_CACHE - 1]);
+		memmove(imgcache + 1, imgcache, (IMG_CACHE - 1) * sizeof(*imgcache));
+		imgcache[0] = (struct imgent){path, imgbuf, imglen, imgmtime, imgbytes, imgw, imgh};
+	} else
+		free(imgbuf);
+	imgbuf = NULL;
+}
 
 /* Wait for chafa; TRUE if all of its output is in imgbuf */
 static bool img_reap(void)
@@ -3339,8 +3399,8 @@ static bool img_start(void)
 	return TRUE;
 }
 
-/* Replace what is in the pane with imgbuf in one synchronized update */
-static void img_show(void)
+/* Replace what is in the pane with chafa output in one synchronized update */
+static void img_show(const char *buf, size_t len)
 {
 	char seq[48];
 
@@ -3354,7 +3414,7 @@ static void img_show(void)
 		}
 	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
 	term_write(seq);
-	term_write_len(imgbuf, imglen);
+	term_write_len(buf, len);
 	term_write("\0338\033[?2026l");
 	imgshown = TRUE;
 }
@@ -3372,8 +3432,16 @@ static void img_draw(void)
 
 	if (imgfd < 0) {
 		refresh();
-		if (poll(pfd, 1, 50)) /* Only scrolling past */
+
+		struct imgent *e = img_find();
+
+		if (poll(pfd, 1, e ? 0 : 50)) /* Only scrolling past */
 			return;
+		if (e) {
+			imgpending = FALSE;
+			img_show(e->buf, e->len);
+			return;
+		}
 		if (!img_start()) {
 			img_clear();
 			mvaddstr(1, imgcol - 1, "[chafa not found]");
@@ -3401,12 +3469,14 @@ static void img_draw(void)
 			imglen += n;
 		} else if (!n) {
 			imgpending = FALSE;
-			if (img_reap())
-				img_show();
-			else
+			if (img_reap()) {
+				img_show(imgbuf, imglen);
+				img_keep();
+			} else {
 				img_clear();
-			free(imgbuf);
-			imgbuf = NULL;
+				free(imgbuf);
+				imgbuf = NULL;
+			}
 			return;
 		} else if (errno != EINTR) {
 			img_clear();
@@ -10526,6 +10596,8 @@ static void preview_pane(const char *path)
 
 	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
 		xstrsncpy(imgpath, fpath, PATH_MAX);
+		imgmtime = isb.st_mtime;
+		imgbytes = isb.st_size;
 		/* The old image can only stay up if the new one covers it */
 		if (imgcol != PREVIEW_COL + 1 || imgw != previewwidth || imgh != xlines - 3)
 			img_clear();
@@ -10833,6 +10905,8 @@ static void redraw(char *path)
 
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
 	img_cancel(); /* preview_pane() queues it again */
+	if (!cfg.preview)
+		img_forget();
 
 	int i, j = 1;
 
