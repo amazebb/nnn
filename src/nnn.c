@@ -1115,6 +1115,7 @@ static void dirwalk(char *path, int entnum, bool mountpoint, bool no_aggregate);
 static void spawn_sh_exec(char *cmd);
 static void move_cursor_next(void);
 static void term_write(const char *mode);
+static void term_write_len(const char *buf, size_t len);
 
 /* Functions */
 
@@ -3233,8 +3234,7 @@ static int spawn_redirected(char *file, char *const argv[], int inputfd, int out
 
 /* Image in the preview pane: kitty graphics written past curses by chafa */
 static char imgpath[PATH_MAX];
-static char imgsize[24];
-static int imgcol; /* 1-based terminal column */
+static int imgcol, imgw, imgh; /* Pane: 1-based column, cells */
 static bool imgpending, imgshown, imgkitty;
 
 static void img_clear(void)
@@ -3264,6 +3264,71 @@ static bool is_image(const char *path)
 	return FALSE;
 }
 
+/* Run argv and return all of its stdout, or NULL; err is set if it did not start */
+static char *capture(char *const argv[], size_t *len, int *err)
+{
+	char *buf = NULL, *tmp;
+	size_t cap = 0;
+	int pipefd[2];
+	posix_spawn_file_actions_t actions;
+	pid_t pid;
+
+	*len = 0;
+	*err = 0;
+	if (pipe(pipefd))
+		return NULL;
+	if (posix_spawn_file_actions_init(&actions)) {
+		close(pipefd[0]);
+		close(pipefd[1]);
+		return NULL;
+	}
+	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+	posix_spawn_file_actions_addclose(&actions, pipefd[0]);
+	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+	*err = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
+	posix_spawn_file_actions_destroy(&actions);
+	close(pipefd[1]);
+
+	while (!*err) {
+		if (*len == cap) {
+			tmp = realloc(buf, cap += 1 << 20);
+			if (!tmp) { /* A cut off sequence would wedge the terminal */
+				*len = 0;
+				break;
+			}
+			buf = tmp;
+		}
+
+		ssize_t n = read(pipefd[0], buf + *len, cap - *len);
+
+		if (n > 0)
+			*len += n;
+		else if (!n) {
+			break;
+		} else if (errno != EINTR) {
+			*len = 0;
+			break;
+		}
+	}
+	close(pipefd[0]);
+	if (!*err) {
+		int status = 0;
+
+		while (waitpid(pid, &status, 0) == -1 && errno == EINTR)
+			;
+		if (status) /* Failed or killed: the output may be cut off */
+			*len = 0;
+	}
+
+	if (!*len) {
+		free(buf);
+		return NULL;
+	}
+	return buf;
+}
+
 /* Draw a pending image, unless keys are still arriving */
 static void img_draw(void)
 {
@@ -3282,36 +3347,41 @@ static void img_draw(void)
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
 				|| !strcmp(term, "WezTerm")));
 
+	char size[24], seq[48];
 	char *argv[] = {"chafa", "-f", imgkitty ? "kitty" : "symbols",
 			"-c", (imgkitty || (ct && !strcmp(ct, "truecolor"))) ? "full" : "240",
 			"--relative=on", "--probe=off", "--polite=on", "--animate=off",
-			"-s", imgsize, imgpath, NULL};
-	char pos[24];
-	posix_spawn_file_actions_t actions;
-	pid_t pid;
+			"-s", size, imgpath, NULL};
+	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
 
-	if (posix_spawn_file_actions_init(&actions))
-		return;
-	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+	size_t len;
+	int err;
+	/* Collect the whole image first, so the old one stays up meanwhile */
+	char *buf = capture(argv, &len, &err);
 
-	/* Save the cursor, go to the pane, draw, restore */
-	snprintf(pos, sizeof(pos), "\0337\033[2;%dH", imgcol);
-	term_write(pos);
-	int err = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
-
-	if (!err) {
-		while (waitpid(pid, NULL, 0) == -1 && errno == EINTR)
-			;
-		imgshown = TRUE;
-	}
-	term_write("\0338");
-	posix_spawn_file_actions_destroy(&actions);
-
-	if (err) {
-		mvaddstr(1, imgcol - 1, "[chafa not found]");
+	if (!buf) {
+		img_clear();
+		if (err)
+			mvaddstr(1, imgcol - 1, "[chafa not found]");
 		refresh();
+		return;
 	}
+
+	/* Swap in one synchronized update, keeping the curses cursor */
+	term_write("\033[?2026h\0337");
+	if (imgkitty)
+		term_write("\033_Ga=d,d=A\033\\");
+	else
+		for (int row = 0; row < imgh; ++row) {
+			snprintf(seq, sizeof(seq), "\033[%d;%dH\033[%dX", row + 2, imgcol, imgw);
+			term_write(seq);
+		}
+	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
+	term_write(seq);
+	term_write_len(buf, len);
+	term_write("\0338\033[?2026l");
+	imgshown = TRUE;
+	free(buf);
 }
 
 /* Get program name from env var, else return fallback program */
@@ -4333,12 +4403,25 @@ static inline int handle_event(void)
 static bool noticeredraw; /* The pending message belongs to a display toggle (. I M) */
 static bool noticelong; /* Keep the pending message up for 2s (. i I) */
 
-static void term_write(const char *mode)
+static void term_write_len(const char *buf, size_t len)
 {
 	/* The picker draws on stderr */
-	ssize_t r = write(g_state.picker ? STDERR_FILENO : STDOUT_FILENO, mode, xstrlen(mode));
+	int fd = g_state.picker ? STDERR_FILENO : STDOUT_FILENO;
 
-	(void)r;
+	while (len) {
+		ssize_t n = write(fd, buf, len);
+
+		if (n > 0) {
+			buf += n;
+			len -= n;
+		} else if (!n || errno != EINTR)
+			return;
+	}
+}
+
+static void term_write(const char *mode)
+{
+	term_write_len(mode, xstrlen(mode));
 }
 
 /* A reload would drop the totals D calculated */
@@ -10412,7 +10495,8 @@ static void preview_pane(const char *path)
 	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
 		xstrsncpy(imgpath, fpath, PATH_MAX);
 		imgcol = PREVIEW_COL + 1;
-		snprintf(imgsize, sizeof(imgsize), "%dx%d", previewwidth, xlines - 3);
+		imgw = previewwidth;
+		imgh = xlines - 3;
 		imgpending = TRUE;
 		return;
 	}
@@ -10692,7 +10776,7 @@ static void redraw(char *path)
 	getmaxyx(stdscr, xlines, xcols);
 
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
-	img_clear();
+	imgpending = FALSE; /* preview_pane() queues it again */
 
 	/* Limit listing width when preview pane is active */
 	if (cfg.preview && PREVIEW_FITS) {
@@ -10940,6 +11024,9 @@ static void redraw(char *path)
 
 	if (cfg.preview)
 		preview_pane(path);
+
+	if (!imgpending)
+		img_clear(); /* No image to replace the one on screen */
 }
 
 static bool cdprep(char *lastdir, char *lastname, char *path, char *newpath)
