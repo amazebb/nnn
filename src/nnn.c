@@ -6412,12 +6412,12 @@ static void set_fitcols(void)
 	}
 }
 
-/* Columns the rows on screen need, plus one: what plugins may leave to a preview */
-static int list_width(void)
+/* Columns the entries from first to end need, plus one: what may be left to a preview */
+static int list_width(int first, int end)
 {
 	int widest = 0;
 
-	for (int i = curscroll; i < MIN(ONSCREEN + curscroll, ndents); ++i)
+	for (int i = first; i < end; ++i)
 		widest = MAX(widest, name_width(pdents[i].name));
 
 	return namepad + widest + 1;
@@ -8505,7 +8505,7 @@ static void setexports(const char *path)
 	}
 	setenv("NNN_INCLUDE_HIDDEN", xitoa(cfg.showhidden), 1);
 	setenv("NNN_PREFER_SELECTION", xitoa(cfg.prefersel), 1);
-	setenv("NNN_LISTCOLS", xitoa(list_width()), 1);
+	setenv("NNN_LISTCOLS", xitoa(list_width(curscroll, MIN(ONSCREEN + curscroll, ndents))), 1);
 	setenv("NNN_COLS", xitoa(xcols), 1);
 	setenv("PWD", path, 1);
 }
@@ -10397,11 +10397,12 @@ static inline void markhovered(void)
 	}
 }
 
-#define PREVIEW_BORDER_COL (xcols / 2)
+static int splitcol; /* The preview pane border, set by redraw() */
+#define PREVIEW_BORDER_COL splitcol
 #define PREVIEW_COL        (PREVIEW_BORDER_COL + 2)
 #define PREVIEW_WIDTH      (xcols - PREVIEW_COL - 1)
 #define MIN_PREVIEW_COLS   40
-#define PREVIEW_FITS       (PREVIEW_WIDTH >= MIN_PREVIEW_COLS)
+#define PREVIEW_FITS       (xcols - xcols / 2 - 3 >= MIN_PREVIEW_COLS) /* At an even split */
 #define PREVIEW_MAX_LINE   4096
 
 /* Check if a file is likely text by reading initial bytes */
@@ -10494,6 +10495,9 @@ static void preview_pane(const char *path)
 
 	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
 		xstrsncpy(imgpath, fpath, PATH_MAX);
+		/* The old image can only stay up if the new one covers it */
+		if (imgcol != PREVIEW_COL + 1 || imgw != previewwidth || imgh != xlines - 3)
+			img_clear();
 		imgcol = PREVIEW_COL + 1;
 		imgw = previewwidth;
 		imgh = xlines - 3;
@@ -10771,6 +10775,27 @@ static void sshid_init(void)
 #endif
 }
 
+/*
+ * Give the listing what its longest name needs, and the preview 25 to 80% of
+ * the rest; split evenly if a name is wider than the screen or NNN_SPLITFIT=0
+ */
+static void set_splitcol(int ncols)
+{
+	const char *fit = getenv("NNN_SPLITFIT");
+
+	splitcol = xcols / 2;
+	if (fit && !strcmp(fit, "0"))
+		return;
+
+	set_fitcols();
+	adjust_cols(ncols); /* Counts namepad */
+
+	int want = list_width(0, ndents);
+
+	if (want < xcols)
+		splitcol = MIN(MAX(want, xcols / 5), MIN(xcols * 3 / 4, xcols - 3 - MIN_PREVIEW_COLS));
+}
+
 static void redraw(char *path)
 {
 	getmaxyx(stdscr, xlines, xcols);
@@ -10778,12 +10803,6 @@ static void redraw(char *path)
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
 	imgpending = FALSE; /* preview_pane() queues it again */
 
-	/* Limit listing width when preview pane is active */
-	if (cfg.preview && PREVIEW_FITS) {
-		int listcols = PREVIEW_BORDER_COL;
-		if (ncols > listcols)
-			ncols = listcols;
-	}
 	int i, j = 1;
 
 	// Fast redraw
@@ -10802,6 +10821,13 @@ static void redraw(char *path)
 
 	/* Enforce scroll/cursor invariants */
 	move_cursor(cur, 1);
+
+	/* Limit listing width when preview pane is active */
+	if (cfg.preview && PREVIEW_FITS) {
+		set_splitcol(ncols);
+		if (ncols > splitcol)
+			ncols = splitcol;
+	}
 
 	/* Fail redraw on a screen too narrow for the top line */
 	if (ncols <= MIN_DISPLAY_COL) {
