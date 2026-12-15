@@ -914,7 +914,7 @@ preview background that is not faded; a side-by-side Rex split gives the preview
 does not need: the listing on screen plus one (\fBNNN_LISTCOLS\fR, set for plugins), 25 to 80%, unless the name column is wider than the pane (then \fBNNN_SPLITSIZE\fR); \fBNNN_SPLITFIT=0\fR turns it off
 .Sh PREVIEW PANE
 \fBP\fR shows the hovered file next to the listing. PNG, JPEG, GIF (first frame), WebP and TIFF
-images are drawn with \fBchafa\fR: as pixels in kitty, Ghostty, WezTerm and Rex, else as coloured block
+images, and camera RAW files (the JPEG inside them, by \fBexiftool\fR, else \fBsips\fR), are drawn with \fBchafa\fR: as pixels in kitty, Ghostty, WezTerm and Rex, else as coloured block
 characters.
 .Pp
 The listing keeps what its longest name needs and the pane gets the rest, 25 to 80% of the screen;

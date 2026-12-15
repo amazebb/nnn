@@ -3242,6 +3242,7 @@ static int imgfd = -1;
 static pid_t imgpid;
 static char *imgbuf;
 static size_t imglen, imgcap;
+static char rawtmp[PATH_MAX]; /* JPEG made from a RAW file while chafa runs */
 static time_t imgmtime; /* Of the file in imgpath, with its size */
 static off_t imgbytes;
 
@@ -3312,6 +3313,10 @@ static bool img_reap(void)
 	imgfd = -1;
 	while (waitpid(imgpid, &status, 0) == -1 && errno == EINTR)
 		;
+	if (rawtmp[0]) { /* The script removes it unless it was killed */
+		unlink(rawtmp);
+		rawtmp[0] = '\0';
+	}
 	return !status && imglen; /* Failed or killed: it may be cut off */
 }
 
@@ -3321,7 +3326,7 @@ static void img_cancel(void)
 	if (imgfd < 0)
 		return;
 
-	kill(imgpid, SIGKILL);
+	kill(-imgpid, SIGKILL); /* The whole group: sh leaves exiftool or sips running */
 	img_reap();
 	free(imgbuf);
 	imgbuf = NULL;
@@ -3340,38 +3345,86 @@ static void img_clear(void)
 	imgshown = FALSE;
 }
 
-static bool is_image(const char *path)
+static bool has_ext(const char *path, const char * const exts[], size_t n)
 {
-	static const char * const exts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"};
 	const char *ext = strrchr(path, '.');
 
-	if (!ext || !isatty(STDOUT_FILENO))
-		return FALSE;
-
-	for (size_t i = 0; i < sizeof(exts) / sizeof(exts[0]); ++i)
+	for (size_t i = 0; ext && i < n; ++i)
 		if (!strcasecmp(ext + 1, exts[i]))
 			return TRUE;
 	return FALSE;
 }
 
-/* Start chafa on imgpath; FALSE if it cannot be run */
-static bool img_start(void)
+#define HAS_EXT(path, list) has_ext(path, list, sizeof(list) / sizeof(list[0]))
+
+static const char * const imgexts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"};
+static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw", "dng", "orf",
+	"raf", "rw2", "rwl", "pef", "srw", "srf", "sr2", "3fr", "erf", "kdc", "mrw", "raw", "x3f",
+	"dcr", "iiq"};
+
+static bool is_image(const char *path)
+{
+	return isatty(STDOUT_FILENO) && (HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts));
+}
+
+/* $1 RAW file, $2 JPEG to make, the rest chafa options: the embedded preview, else sips */
+#define RAW_SCRIPT "f=$1 t=$2; shift 2; " \
+	"exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
+	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null; " \
+	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
+	"chafa \"$@\" \"$t\"; r=$?; rm -f \"$t\"; exit $r"
+
+/* Fill argv to draw imgpath at size (kept by the caller): chafa itself, or the script for RAW */
+static void img_argv(char **a, const char *size)
 {
 	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
+	bool raw = HAS_EXT(imgpath, rawexts);
 
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
 				|| !strcmp(term, "WezTerm")));
 
-	char size[24];
-	char *argv[] = {"chafa", "-f", imgkitty ? "kitty" : "symbols",
-			"-c", (imgkitty || (ct && !strcmp(ct, "truecolor"))) ? "full" : "240",
-			"--relative=on", "--probe=off", "--polite=on", "--animate=off",
-			"-s", size, imgpath, NULL};
+	if (raw) {
+		static unsigned seq;
+		const char *tmp = getenv("TMPDIR");
+
+		snprintf(rawtmp, sizeof(rawtmp), "%s/nnn-raw.%d.%u.jpg", tmp && *tmp ? tmp : "/tmp",
+			 (int)getpid(), seq++);
+		*a++ = "sh";
+		*a++ = "-c";
+		*a++ = RAW_SCRIPT;
+		*a++ = "sh";
+		*a++ = imgpath;
+		*a++ = rawtmp;
+	} else
+		*a++ = "chafa";
+
+	*a++ = "-f";
+	*a++ = imgkitty ? "kitty" : "symbols";
+	*a++ = "-c";
+	*a++ = (imgkitty || (ct && !strcmp(ct, "truecolor"))) ? "full" : "240";
+	*a++ = "--relative=on";
+	*a++ = "--probe=off";
+	*a++ = "--polite=on";
+	*a++ = "--animate=off";
+	*a++ = "-s";
+	*a++ = (char *)size;
+	if (!raw)
+		*a++ = imgpath;
+	*a = NULL;
+}
+
+/* Start chafa on imgpath; FALSE if it cannot be run */
+static bool img_start(void)
+{
+	char size[24], *argv[24];
+
+	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
+	img_argv(argv, size);
+
 	posix_spawn_file_actions_t actions;
 	int pipefd[2];
 
-	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
 	if (pipe(pipefd))
 		return FALSE;
 	fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
@@ -3385,8 +3438,14 @@ static bool img_start(void)
 	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
 	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 
-	int err = posix_spawnp(&imgpid, argv[0], &actions, NULL, argv, environ);
+	posix_spawnattr_t attr;
 
+	posix_spawnattr_init(&attr);
+	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP); /* Its own group, pgid = pid */
+
+	int err = posix_spawnp(&imgpid, argv[0], &actions, &attr, argv, environ);
+
+	posix_spawnattr_destroy(&attr);
 	posix_spawn_file_actions_destroy(&actions);
 	close(pipefd[1]);
 	if (err) {
