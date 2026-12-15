@@ -35,7 +35,7 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 
 | File | Shown as |
 | --- | --- |
-| Images: PNG, JPEG, GIF, WebP, TIFF | pixels in kitty, Ghostty, WezTerm and Rex, coloured blocks elsewhere, drawn by `chafa` |
+| Images: PNG, JPEG, GIF, WebP, TIFF | pixels in kitty, Ghostty, WezTerm and Rex, colored blocks elsewhere, drawn by `chafa` |
 | Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool` or `sips` (PDF, HEIC and BMP on macOS) |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
@@ -51,7 +51,7 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 <input type="radio" name="pv" id="pv-3"><label for="pv-3">Database</label>
 <input type="radio" name="pv" id="pv-4"><label for="pv-4">Audio</label>
 <div class="tab-panels">
-<figure class="shot tab-panel"><img class="th-light" src="img/preview-image-light.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, light theme" loading="lazy"><img class="th-dark" src="img/preview-image-dark.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, dark theme" loading="lazy"><figcaption>An image drawn in the pane, with the list beside it</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-image-light.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, light theme" loading="lazy"><img class="th-dark" src="img/preview-image-dark.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, dark theme" loading="lazy"><figcaption>An image drawn in full color beside the list, in a terminal such as Rex, Ghostty or kitty</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-folder-light.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, light theme" loading="lazy"><img class="th-dark" src="img/preview-folder-dark.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, dark theme" loading="lazy"><figcaption>A folder: folders first in bold, then files</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-archive-light.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, light theme" loading="lazy"><img class="th-dark" src="img/preview-archive-dark.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, dark theme" loading="lazy"><figcaption>An archive lists what is inside</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-sqlite-light.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, light theme" loading="lazy"><img class="th-dark" src="img/preview-sqlite-dark.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, dark theme" loading="lazy"><figcaption>A database shows its table, columns and rows</figcaption></figure>
@@ -86,6 +86,8 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 | `amazebb/ql` | opens the hovered file in Quick Look (macOS) |
 | `amazebb/preview-tui` | native Ghostty and Rex splits with image, RAW and EXIF previews |
 | `amazebb/chksum`, `amazebb/fzgit`, `amazebb/ip` | checksums, git log search, IP details |
+
+<figure class="shot"><img class="th-light" src="img/plug-ptui-light.jpg" width="1400" height="640" alt="nnn with a native Rex split showing a photo and its EXIF caption, light theme" loading="lazy"><img class="th-dark" src="img/plug-ptui-dark.jpg" width="1400" height="640" alt="nnn with a native Rex split showing a photo and its EXIF caption, dark theme" loading="lazy"><figcaption>Here is an example in Rex: preview-tui opens the preview in a native split, with an EXIF caption under images</figcaption></figure>
 
 ## Keys and options {#more}
 
