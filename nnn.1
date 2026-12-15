@@ -921,8 +921,8 @@ images, camera RAW files (the JPEG inside them, by \fBexiftool\fR, else \fBsips\
 characters; \fB[no preview]\fR means the conversion failed.
 .Pp
 If an executable \fB.npreview\fR is in the plugins folder, \fBP\fR runs it first for every file with the path, pane
-width and height, and shows the text it prints (its input is empty, its errors are dropped). A file it prints
-nothing for gets the built-in preview described below.
+width and height, and shows the text it prints (its input is empty, its errors are dropped); a line wrapped in
+\fBESC[1m\fR and \fBESC[0m\fR is shown bold. A file it prints nothing for gets the built-in preview described below.
 .Pp
 An archive (tar and its compressed forms, zip, jar, 7z, rar, iso) lists the names in it, folders bold;
 \fB...\fR ends a list that does not fit.

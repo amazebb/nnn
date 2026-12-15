@@ -10770,6 +10770,16 @@ static void preview_pane(const char *path)
 				if (len > 0 && line[len - 1] == '\r')
 					line[--len] = '\0';
 
+				/* A line wrapped in ESC[1m ... ESC[0m is bold */
+				bool bold = !strncmp(line, "\033[1m", 4);
+
+				if (bold) {
+					memmove(line, line + 4, len - 3);
+					len -= 4;
+					if (len >= 4 && !strcmp(line + len - 4, "\033[0m"))
+						line[len -= 4] = '\0';
+				}
+
 				/* Replace tabs with spaces */
 				for (size_t i = 0; i < len; ++i)
 					if (line[i] == '\t')
@@ -10777,6 +10787,9 @@ static void preview_pane(const char *path)
 
 				/* Wrap long lines across multiple rows */
 				int off = 0;
+
+				if (bold)
+					attron(A_BOLD);
 				do {
 					char save = '\0';
 					if ((int)(len - off) > previewwidth) {
@@ -10789,6 +10802,7 @@ static void preview_pane(const char *path)
 					++row;
 					off += previewwidth;
 				} while (off < (int)len && row < maxrows);
+				attroff(A_BOLD);
 			}
 			fclose(fp);
 			drew = row > 1;

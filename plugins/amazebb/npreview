@@ -11,10 +11,34 @@ ext=$(printf '%s' "${F##*.}" | tr '[:upper:]' '[:lower:]')
 
 has() { command -v "$1" >/dev/null 2>&1; }
 
+# nnn shows a line wrapped in ESC[1m and ESC[0m as bold
+bold() { printf '\033[1m%s\033[0m\n' "$1"; }
+sq() { printf '%s' "$1" | sed "s/'/''/g"; } # for '...' in SQL
+dq() { printf '%s' "$1" | sed 's/"/""/g'; } # for "..." in SQL
+
+# File name and table count (bold), the table names, and for one table its columns and first rows.
+# Not a database: nothing.
+
+sqlite_preview() {
+	q="from sqlite_master where type = 'table' and name not like 'sqlite_%'"
+	n=$(sqlite3 -readonly "$F" "select count(*) $q")
+	[ -n "$n" ] || return
+	bold "${F##*/}"
+	if [ "$n" = 1 ]; then bold "1 Table:"; else bold "$n Tables:"; fi
+	[ "$n" = 0 ] && return
+	names=$(sqlite3 -readonly "$F" "select name $q")
+	echo "$names"
+	[ "$n" = 1 ] || return
+	t=$names
+	sqlite3 -readonly "$F" "select 'columns: ' || group_concat(trim(name || ' ' || type), ', ') from pragma_table_info('$(sq "$t")')"
+	rows=$(sqlite3 -readonly -header -column "$F" "select * from \"$(dq "$t")\" limit $H")
+	echo "${rows:-(no rows)}"
+}
+
 case $ext in
 json) has jq && jq . "$F" ;;
 plist) plutil -p "$F" ;;
 doc | docx | rtf | odt) textutil -convert txt -stdout "$F" ;;
 mp3 | flac | wav | m4a | aac | ogg | opus | aiff) has mediainfo && mediainfo "$F" ;;
-db | sqlite | sqlite3) has sqlite3 && sqlite3 -readonly "$F" .schema ;;
+db | sqlite | sqlite3) has sqlite3 && sqlite_preview ;;
 esac 2>/dev/null | head -n "$H"
