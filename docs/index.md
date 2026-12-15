@@ -9,7 +9,7 @@ requirements tables come from FORK.md. Build with `make docs` (see AGENTS.md). -
 
 ## What this fork adds {#features}
 
-Everything upstream does still works. The additions fall into four groups: a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html). Every change has a section in the [manual](man.html#changes).
+It adds a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html), and in the [manual](man.html#changes).
 
 ## A cleaner interface {#interface}
 
