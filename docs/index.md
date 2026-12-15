@@ -9,7 +9,21 @@ requirements tables come from FORK.md. Build with `make docs` (see AGENTS.md). -
 
 ## What this fork adds {#features}
 
-Everything upstream does still works. The additions fall into four groups: a [preview pane](#preview), a [cleaner interface](#interface), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html); every change has a section in the [manual](man.html#changes).
+Everything upstream does still works. The additions fall into four groups: a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html); every change has a section in the [manual](man.html#changes).
+
+## A cleaner interface {#interface}
+
+Rounded pills for contexts, the path, the status line and prompts. Help, stats and confirmations open as [floating windows](man.html#floating-windows), and the hovered row has a marker. Only the contexts in use are shown, and choice prompts are picked with the arrow keys. Details are under [appearance](man.html#appearance).
+
+<div class="tabs">
+<input type="radio" name="ui" id="ui-0" checked><label for="ui-0">Plugins</label>
+<input type="radio" name="ui" id="ui-1"><label for="ui-1">Sort</label>
+<input type="radio" name="ui" id="ui-2"><label for="ui-2">Confirm</label>
+<div class="tab-panels">
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-plugins-light.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, light theme" loading="lazy"><img class="th-dark" src="img/ui-plugins-dark.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, dark theme" loading="lazy"><figcaption>The plugin list opens in a rounded window with button pills</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-sort-light.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, light theme" loading="lazy"><img class="th-dark" src="img/ui-sort-dark.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, dark theme" loading="lazy"><figcaption>Choices are pills: pick with Left and Right, or press the key</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills; Esc cancels</figcaption></figure>
+</div></div>
 
 ## A preview pane {#preview}
 
@@ -21,14 +35,24 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool` or `sips` (PDF, HEIC and BMP on macOS) |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
-| Folders | folders first, then files; hidden entries italic and dim |
+| Folders | folders first in bold, then files; hidden entries, when shown, italic and dim |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
 
 A plugin named `.npreview` gets the first look at every file; a file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).
 
-## A cleaner interface {#interface}
-
-Rounded pills for contexts, the path, the status line and prompts. Help, stats and confirmations open as [floating windows](man.html#floating-windows), and the hovered row has a marker. Only the contexts in use are shown, and choice prompts are picked with the arrow keys. Details are under [appearance](man.html#appearance).
+<div class="tabs">
+<input type="radio" name="pv" id="pv-0" checked><label for="pv-0">Image</label>
+<input type="radio" name="pv" id="pv-1"><label for="pv-1">Folder</label>
+<input type="radio" name="pv" id="pv-2"><label for="pv-2">Archive</label>
+<input type="radio" name="pv" id="pv-3"><label for="pv-3">Database</label>
+<input type="radio" name="pv" id="pv-4"><label for="pv-4">Audio</label>
+<div class="tab-panels">
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-image-light.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, light theme" loading="lazy"><img class="th-dark" src="img/preview-image-dark.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, dark theme" loading="lazy"><figcaption>An image drawn in the pane, with the list beside it</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-folder-light.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, light theme" loading="lazy"><img class="th-dark" src="img/preview-folder-dark.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, dark theme" loading="lazy"><figcaption>A folder: folders first in bold, then files</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-archive-light.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, light theme" loading="lazy"><img class="th-dark" src="img/preview-archive-dark.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, dark theme" loading="lazy"><figcaption>An archive lists what is inside</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-sqlite-light.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, light theme" loading="lazy"><img class="th-dark" src="img/preview-sqlite-dark.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, dark theme" loading="lazy"><figcaption>A database shows its table, columns and rows</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-audio-light.png" width="900" height="468" alt="nnn previewing an mp3 file with its format, tags and bit rate, light theme" loading="lazy"><img class="th-dark" src="img/preview-audio-dark.png" width="900" height="468" alt="nnn previewing an mp3 file with its format, tags and bit rate, dark theme" loading="lazy"><figcaption>Audio shows its tags, duration and bit rate</figcaption></figure>
+</div></div>
 
 ## Richer listings {#listings}
 
