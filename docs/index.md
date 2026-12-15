@@ -1,7 +1,7 @@
 ---
 title: n3: a finer nnn
-description: n3 is a personal fork of the nnn file manager with a preview pane, a refreshed interface and extra plugins.
-intro: **nnn** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a preview pane, a polished interface and a few plugins.
+description: n3 is a personal fork of the nnn file manager with a refreshed interface, a preview pane and extra plugins.
+intro: **nnn** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a polished interface, a preview pane and extra plugins.
 ---
 
 <!-- Source of truth for the landing page text. Keys and options live on changes.md; the
@@ -20,11 +20,13 @@ Rounded pills for contexts, the path, the status line and prompts. Help, stats a
 <input type="radio" name="ui" id="ui-1"><label for="ui-1">Plugins</label>
 <input type="radio" name="ui" id="ui-2"><label for="ui-2">Sort</label>
 <input type="radio" name="ui" id="ui-3"><label for="ui-3">Confirm</label>
+<input type="radio" name="ui" id="ui-4"><label for="ui-4">Help</label>
 <div class="tab-panels">
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-list-light.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, light theme" loading="lazy"><img class="th-dark" src="img/ui-list-dark.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, dark theme" loading="lazy"><figcaption>Git status: the top line shows the branch and counts (+ staged, ~ changed, ? untracked, ↑ ahead), and marks sit beside changed files</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-plugins-light.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, light theme" loading="lazy"><img class="th-dark" src="img/ui-plugins-dark.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, dark theme" loading="lazy"><figcaption>The plugin list opens in a rounded window with button pills</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-sort-light.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, light theme" loading="lazy"><img class="th-dark" src="img/ui-sort-dark.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, dark theme" loading="lazy"><figcaption>Choices are pills: pick with Left and Right, or press the key</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills; Esc cancels</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-help-light.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, light theme" loading="lazy"><img class="th-dark" src="img/ui-help-dark.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, dark theme" loading="lazy"><figcaption>The help screen groups keys by task, with the keys in bold</figcaption></figure>
 </div></div>
 
 ## A preview pane {#preview}
