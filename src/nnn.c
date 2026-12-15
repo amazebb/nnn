@@ -3242,7 +3242,7 @@ static int imgfd = -1;
 static pid_t imgpid;
 static char *imgbuf;
 static size_t imglen, imgcap;
-static char convtmp[PATH_MAX]; /* JPEG made from a RAW file, PDF, HEIC or BMP while chafa runs */
+static char convtmp[PATH_MAX]; /* JPEG made from RAW, PDF, HEIC, BMP or video while chafa runs */
 static time_t imgmtime; /* Of the file in imgpath, with its size */
 static off_t imgbytes;
 
@@ -3363,17 +3363,26 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 	"dcr", "iiq"};
 
 static const char * const sipsexts[] = {"pdf", "heic", "heif", "bmp"}; /* Made into a JPEG by sips */
+static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
+	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
 
 static bool is_image(const char *path)
 {
 	return isatty(STDOUT_FILENO) && (HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts)
-					 || HAS_EXT(path, sipsexts));
+					 || HAS_EXT(path, sipsexts) || HAS_EXT(path, videoexts));
 }
 
-/* $1 file, $2 JPEG to make, $3 1 for RAW, the rest chafa options: the embedded preview, else sips */
-#define CONV_SCRIPT "f=$1 t=$2 raw=$3; shift 3; " \
-	"[ \"$raw\" = 1 ] && exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
-	"[ -s \"$t\" ] || [ \"$raw\" != 1 ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null; " \
+/*
+ * $1 file, $2 JPEG to make, $3 what it is (r: RAW, v: video, else sips only), the rest chafa
+ * options. RAW: the embedded preview. Video: a frame 3 s in, else the first.
+ */
+#define CONV_SCRIPT "f=$1 t=$2 m=$3; shift 3; " \
+	"case $m in " \
+	"r) exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
+	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null;; " \
+	"v) for s in 3 0; do [ -s \"$t\" ] || " \
+	"ffmpeg -v error -y -ss $s -i \"$f\" -frames:v 1 -update 1 -vf scale=1920:-2 \"$t\" </dev/null 2>/dev/null; done;; " \
+	"esac; " \
 	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
 	"chafa \"$@\" \"$t\"; r=$?; rm -f \"$t\"; exit $r"
 
@@ -3381,7 +3390,8 @@ static bool is_image(const char *path)
 static void img_argv(char **a, const char *size)
 {
 	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
-	bool raw = HAS_EXT(imgpath, rawexts), conv = raw || HAS_EXT(imgpath, sipsexts);
+	char *mode = HAS_EXT(imgpath, rawexts) ? "r" : HAS_EXT(imgpath, videoexts) ? "v" : "s";
+	bool conv = *mode != 's' || HAS_EXT(imgpath, sipsexts);
 
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
@@ -3399,7 +3409,7 @@ static void img_argv(char **a, const char *size)
 		*a++ = "sh";
 		*a++ = imgpath;
 		*a++ = convtmp;
-		*a++ = raw ? "1" : "0";
+		*a++ = mode;
 	} else
 		*a++ = "chafa";
 
@@ -3537,6 +3547,8 @@ static void img_draw(void)
 				img_keep();
 			} else {
 				img_clear();
+				mvaddstr(1, imgcol - 1, "[no preview]");
+				refresh();
 				free(imgbuf);
 				imgbuf = NULL;
 			}
