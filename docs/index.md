@@ -1,7 +1,7 @@
 ---
 title: n3: a finer nnn
 description: n3 is a personal fork of the nnn file manager with a preview pane, a refreshed interface and extra plugins.
-intro: **nnn** is a fast, lightweight, customizable terminal file manager. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a preview pane, a polished interface and a few plugins.
+intro: **nnn** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a preview pane, a polished interface and a few plugins.
 ---
 
 <!-- Source of truth for the landing page text. Keys and options live on changes.md; the
