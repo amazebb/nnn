@@ -39,6 +39,6 @@ case $ext in
 json) has jq && jq . "$F" ;;
 plist) plutil -p "$F" ;;
 doc | docx | rtf | odt) textutil -convert txt -stdout "$F" ;;
-mp3 | flac | wav | m4a | aac | ogg | opus | aiff) has mediainfo && mediainfo "$F" ;;
+mp3 | flac | wav | m4a | aac | ogg | opus | aiff) has mediainfo && mediainfo "$F" | grep -v "^Complete name" ;;
 db | sqlite | sqlite3) has sqlite3 && sqlite_preview ;;
 esac 2>/dev/null | head -n "$H"
