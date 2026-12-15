@@ -1,0 +1,27 @@
+#!/bin/sh
+
+# Description: Go to a typed or pasted path
+#
+# Asks for a path and changes to it: ~ and relative paths work, quotes and backslashes (as pasted from a
+# terminal or dragged from Finder) are removed, and a file goes to the folder holding it. nnn passes the
+# hovered file and directory as arguments; they are ignored.
+
+[ -p "$NNN_PIPE" ] || { echo "amazebb/cd: run this as an nnn plugin" >&2; exit 1; }
+
+printf 'cd: '
+IFS= read -r target || exit 0
+
+# Trim blanks, then one pair of quotes, then backslashes before a character
+target=$(printf '%s' "$target" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' \
+	-e "s/^\"\\(.*\\)\"\$/\\1/" -e "s/^'\\(.*\\)'\$/\\1/" -e 's/\\\(.\)/\1/g')
+[ -n "$target" ] || exit 0
+
+case $target in
+"~") target=$HOME ;;
+"~/"*) target=$HOME/${target#"~/"} ;;
+esac
+
+[ -e "$target" ] || { printf '%s: no such file or directory. Press Enter ' "$target" >&2; read -r _; exit 1; }
+[ -d "$target" ] || target=$(dirname -- "$target")
+dir=$(cd -- "$target" && pwd) || exit 1
+printf '0c%s' "$dir" >"$NNN_PIPE"
