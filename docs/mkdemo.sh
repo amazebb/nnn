@@ -45,4 +45,16 @@ command -v ffmpeg >/dev/null && ffmpeg -v error -f lavfi -i "sine=frequency=440:
 	-c:a libmp3lame -b:a 192k tone.mp3
 
 cp "$photo" m42.jpg
+
+# something in the folders, so D has sizes to show
+for n in 1 2 3; do cp m42.jpg photos/IMG_000$n.jpg; done
+[ -f tone.mp3 ] && for n in 1 2 3 4; do cp tone.mp3 music/track$n.mp3; done
+for n in 1 2 3; do cp project.tar.gz backups/project-$n.tar.gz; done
+
+# older dates, so only a few entries show the young clock
+i=0
+for f in backups changelog.md data.json invoice.pdf main.py music photos project project.tar.gz recipes.db resume.docx server.log settings.plist tone.mp3 scripts budget.csv; do
+	i=$((i+1))
+	[ -e "$f" ] && touch -t "2025$(printf '%02d' $((1+i%11)))$(printf '%02d' $((3+i*2%24)))0$((i%9+1))$(printf '%02d' $((i*7%60)))" "$f"
+done
 echo "mkdemo: created $dir"

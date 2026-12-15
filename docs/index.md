@@ -9,7 +9,7 @@ requirements tables come from FORK.md. Build with `make docs` (see AGENTS.md). -
 
 ## What this fork adds {#features}
 
-Everything upstream does still works. The additions fall into four groups: a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html); every change has a section in the [manual](man.html#changes).
+Everything upstream does still works. The additions fall into four groups: a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html). Every change has a section in the [manual](man.html#changes).
 
 ## A cleaner interface {#interface}
 
@@ -22,10 +22,10 @@ Rounded pills for contexts, the path, the status line and prompts. Help, stats a
 <input type="radio" name="ui" id="ui-3"><label for="ui-3">Confirm</label>
 <input type="radio" name="ui" id="ui-4"><label for="ui-4">Help</label>
 <div class="tab-panels">
-<figure class="shot tab-panel"><img class="th-light" src="img/ui-list-light.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, light theme" loading="lazy"><img class="th-dark" src="img/ui-list-dark.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, dark theme" loading="lazy"><figcaption>Git status: the top line shows the branch and counts (+ staged, ~ changed, ? untracked, ↑ ahead), and marks sit beside changed files</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-list-light.png" width="900" height="405" alt="nnn listing a folder: pills for the context and path on top, the status line below, the hovered row as a pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-list-dark.png" width="900" height="405" alt="nnn listing a folder: pills for the context and path on top, the status line below, the hovered row as a pill, dark theme" loading="lazy"><figcaption>Pills for the context, path and status line, with the hovered row as a pill</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-plugins-light.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, light theme" loading="lazy"><img class="th-dark" src="img/ui-plugins-dark.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, dark theme" loading="lazy"><figcaption>The plugin list opens in a rounded window with button pills</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-sort-light.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, light theme" loading="lazy"><img class="th-dark" src="img/ui-sort-dark.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, dark theme" loading="lazy"><figcaption>Choices are pills: pick with Left and Right, or press the key</figcaption></figure>
-<figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills; Esc cancels</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills, and Esc cancels</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-help-light.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, light theme" loading="lazy"><img class="th-dark" src="img/ui-help-dark.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, dark theme" loading="lazy"><figcaption>The help screen groups keys by task, with the keys in bold</figcaption></figure>
 </div></div>
 
@@ -39,10 +39,10 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool` or `sips` (PDF, HEIC and BMP on macOS) |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
-| Folders | folders first in bold, then files; hidden entries, when shown, italic and dim |
+| Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
 
-A plugin named `.npreview` gets the first look at every file; a file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).
+A plugin named `.npreview` gets the first look at every file. A file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).
 
 <div class="tabs">
 <input type="radio" name="pv" id="pv-0" checked><label for="pv-0">Image</label>
@@ -64,6 +64,16 @@ A plugin named `.npreview` gets the first look at every file; a file it prints n
 - <kbd>D</kbd> sizes folders on demand, and <kbd>t</kbd> picks the [sort key](man.html#sorting).
 - Git status symbols in the listing, the branch beside the path and a tracked-only view, in the [git view](man.html#git-status).
 
+<div class="tabs">
+<input type="radio" name="ls" id="ls-0" checked><label for="ls-0">Git</label>
+<input type="radio" name="ls" id="ls-1"><label for="ls-1">Detail</label>
+<input type="radio" name="ls" id="ls-2"><label for="ls-2">Folder sizes</label>
+<div class="tab-panels">
+<figure class="shot tab-panel"><img class="th-light" src="img/list-git-light.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, light theme" loading="lazy"><img class="th-dark" src="img/list-git-dark.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, dark theme" loading="lazy"><figcaption>Git status: the top line shows the branch and counts (+ staged, ~ changed, ? untracked, ↑ ahead), and marks sit beside changed files</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/list-detail-light.png" width="900" height="405" alt="nnn in the detail view with dates, permissions and sizes, light theme" loading="lazy"><img class="th-dark" src="img/list-detail-dark.png" width="900" height="405" alt="nnn in the detail view with dates, permissions and sizes, dark theme" loading="lazy"><figcaption>The detail view: compact dates, a clock on young entries, permissions with M and a size column that fits</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/list-du-light.png" width="900" height="405" alt="nnn with sizes shown for folders after pressing D, light theme" loading="lazy"><img class="th-dark" src="img/list-du-dark.png" width="900" height="405" alt="nnn with sizes shown for folders after pressing D, dark theme" loading="lazy"><figcaption>D sizes folders on demand</figcaption></figure>
+</div></div>
+
 ## Plugins {#plugins}
 
 <kbd>;</kbd> opens the list of plugins. The fork adds these to the upstream set:
@@ -79,4 +89,4 @@ A plugin named `.npreview` gets the first look at every file; a file it prints n
 
 ## Keys and options {#more}
 
-The new and changed keys, flags and environment variables are listed on the [changes page](changes.html). To install, see [install](install.html); for what nnn already does, see [features](features.html).
+The new and changed keys, flags and environment variables are listed on the [changes page](changes.html). To install, see [install](install.html). For what nnn already does, see [features](features.html).
