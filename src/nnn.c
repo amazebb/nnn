@@ -3242,7 +3242,7 @@ static int imgfd = -1;
 static pid_t imgpid;
 static char *imgbuf;
 static size_t imglen, imgcap;
-static char rawtmp[PATH_MAX]; /* JPEG made from a RAW file while chafa runs */
+static char convtmp[PATH_MAX]; /* JPEG made from a RAW file, PDF, HEIC or BMP while chafa runs */
 static time_t imgmtime; /* Of the file in imgpath, with its size */
 static off_t imgbytes;
 
@@ -3313,9 +3313,9 @@ static bool img_reap(void)
 	imgfd = -1;
 	while (waitpid(imgpid, &status, 0) == -1 && errno == EINTR)
 		;
-	if (rawtmp[0]) { /* The script removes it unless it was killed */
-		unlink(rawtmp);
-		rawtmp[0] = '\0';
+	if (convtmp[0]) { /* The script removes it unless it was killed */
+		unlink(convtmp);
+		convtmp[0] = '\0';
 	}
 	return !status && imglen; /* Failed or killed: it may be cut off */
 }
@@ -3362,15 +3362,18 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 	"raf", "rw2", "rwl", "pef", "srw", "srf", "sr2", "3fr", "erf", "kdc", "mrw", "raw", "x3f",
 	"dcr", "iiq"};
 
+static const char * const sipsexts[] = {"pdf", "heic", "heif", "bmp"}; /* Made into a JPEG by sips */
+
 static bool is_image(const char *path)
 {
-	return isatty(STDOUT_FILENO) && (HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts));
+	return isatty(STDOUT_FILENO) && (HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts)
+					 || HAS_EXT(path, sipsexts));
 }
 
-/* $1 RAW file, $2 JPEG to make, the rest chafa options: the embedded preview, else sips */
-#define RAW_SCRIPT "f=$1 t=$2; shift 2; " \
-	"exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
-	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null; " \
+/* $1 file, $2 JPEG to make, $3 1 for RAW, the rest chafa options: the embedded preview, else sips */
+#define CONV_SCRIPT "f=$1 t=$2 raw=$3; shift 3; " \
+	"[ \"$raw\" = 1 ] && exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
+	"[ -s \"$t\" ] || [ \"$raw\" != 1 ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null; " \
 	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
 	"chafa \"$@\" \"$t\"; r=$?; rm -f \"$t\"; exit $r"
 
@@ -3378,24 +3381,25 @@ static bool is_image(const char *path)
 static void img_argv(char **a, const char *size)
 {
 	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
-	bool raw = HAS_EXT(imgpath, rawexts);
+	bool raw = HAS_EXT(imgpath, rawexts), conv = raw || HAS_EXT(imgpath, sipsexts);
 
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
 				|| !strcmp(term, "WezTerm")));
 
-	if (raw) {
+	if (conv) {
 		static unsigned seq;
 		const char *tmp = getenv("TMPDIR");
 
-		snprintf(rawtmp, sizeof(rawtmp), "%s/nnn-raw.%d.%u.jpg", tmp && *tmp ? tmp : "/tmp",
+		snprintf(convtmp, sizeof(convtmp), "%s/nnn-img.%d.%u.jpg", tmp && *tmp ? tmp : "/tmp",
 			 (int)getpid(), seq++);
 		*a++ = "sh";
 		*a++ = "-c";
-		*a++ = RAW_SCRIPT;
+		*a++ = CONV_SCRIPT;
 		*a++ = "sh";
 		*a++ = imgpath;
-		*a++ = rawtmp;
+		*a++ = convtmp;
+		*a++ = raw ? "1" : "0";
 	} else
 		*a++ = "chafa";
 
@@ -3409,7 +3413,7 @@ static void img_argv(char **a, const char *size)
 	*a++ = "--animate=off";
 	*a++ = "-s";
 	*a++ = (char *)size;
-	if (!raw)
+	if (!conv)
 		*a++ = imgpath;
 	*a = NULL;
 }
@@ -10758,15 +10762,20 @@ static void preview_pane(const char *path)
 			return;
 
 		struct pent *ents = malloc(PREVIEW_MAX_ENTS * sizeof(*ents));
-		int count = 0, maxlines = xlines - 3; /* Rows 1 to xlines - 3 */
+		int count = 0, over = 0, maxlines = xlines - 3; /* Rows 1 to xlines - 3 */
 		struct dirent *dp;
 		struct stat esb;
 
-		while (ents && count < PREVIEW_MAX_ENTS && (dp = readdir(dirp))) {
+		while (ents && (dp = readdir(dirp))) {
 			const char *name = dp->d_name;
 
 			if (name[0] == '.' && (!cfg.showhidden || !name[1] || (name[1] == '.' && !name[2])))
 				continue;
+
+			if (count == PREVIEW_MAX_ENTS) { /* Not sorted, only counted */
+				++over;
+				continue;
+			}
 
 			bool dir = dp->d_type == DT_DIR;
 
@@ -10779,7 +10788,10 @@ static void preview_pane(const char *path)
 
 		if (ents) {
 			qsort(ents, count, sizeof(*ents), pentcmp);
-			for (int i = 0; i < count && i < maxlines; ++i) {
+			int total = count + over;
+			int shown = total > maxlines && maxlines > 1 ? maxlines - 1 : maxlines;
+
+			for (int i = 0; i < count && i < shown; ++i) {
 				int attrs = (ents[i].dir ? A_BOLD : 0);
 
 				if (ents[i].name[0] == '.')
@@ -10789,6 +10801,11 @@ static void preview_pane(const char *path)
 				mvprintw(1 + i, PREVIEW_COL, "%.*s%s", previewwidth - ents[i].dir,
 					 ents[i].name, ents[i].dir ? "/" : "");
 				attroff(attrs);
+			}
+			if (total > shown && shown < maxlines) {
+				attron(A_DIM);
+				mvprintw(1 + shown, PREVIEW_COL, "+%d more", total - shown);
+				attroff(A_DIM);
 			}
 			free(ents);
 		}
