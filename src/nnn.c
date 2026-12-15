@@ -10761,60 +10761,53 @@ static void preview_pane(const char *path)
 	}
 
 	if (previewer && !access(previewer, X_OK)) {
-		int pipefd[2];
-		if (pipe(pipefd) == -1)
-			return;
-
 		char widthbuf[16], heightbuf[16];
 		snprintf(widthbuf, sizeof(widthbuf), "%d", previewwidth);
 		snprintf(heightbuf, sizeof(heightbuf), "%d", xlines - 2);
 
 		char *argv[] = {previewer, fpath, widthbuf, heightbuf, NULL};
 		pid_t pid;
-		int spawn_status = spawn_redirected(previewer, argv, pipefd[0], pipefd[1], &pid);
-		close(pipefd[1]);
+		int fd = spawn_pipe(argv, &pid, FALSE);
+		FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
 
-		if (spawn_status == 0) {
-			FILE *fp = fdopen(pipefd[0], "r");
-			if (fp) {
-				char line[PREVIEW_MAX_LINE];
-				int row = 1;
-				int maxrows = xlines - 2;
+		if (fd >= 0 && !fp)
+			close(fd);
+		if (fp) {
+			char line[PREVIEW_MAX_LINE];
+			int row = 1;
+			int maxrows = xlines - 2;
 
-				while (row < maxrows && fgets(line, sizeof(line), fp)) {
-					size_t len = xstrlen(line);
-					if (len > 0 && line[len - 1] == '\n')
-						line[--len] = '\0';
-					if (len > 0 && line[len - 1] == '\r')
-						line[--len] = '\0';
+			while (row < maxrows && fgets(line, sizeof(line), fp)) {
+				size_t len = xstrlen(line);
+				if (len > 0 && line[len - 1] == '\n')
+					line[--len] = '\0';
+				if (len > 0 && line[len - 1] == '\r')
+					line[--len] = '\0';
 
-					/* Replace tabs with spaces */
-					for (size_t i = 0; i < len; ++i)
-						if (line[i] == '\t')
-							line[i] = ' ';
+				/* Replace tabs with spaces */
+				for (size_t i = 0; i < len; ++i)
+					if (line[i] == '\t')
+						line[i] = ' ';
 
-					/* Wrap long lines across multiple rows */
-					int off = 0;
-					do {
-						char save = '\0';
-						if ((int)(len - off) > previewwidth) {
-							save = line[off + previewwidth];
-							line[off + previewwidth] = '\0';
-						}
-						mvaddstr(row, PREVIEW_COL, line + off);
-						if (save)
-							line[off + previewwidth] = save;
-						++row;
-						off += previewwidth;
-					} while (off < (int)len && row < maxrows);
-				}
-				fclose(fp);
-			} else {
-				close(pipefd[0]);
+				/* Wrap long lines across multiple rows */
+				int off = 0;
+				do {
+					char save = '\0';
+					if ((int)(len - off) > previewwidth) {
+						save = line[off + previewwidth];
+						line[off + previewwidth] = '\0';
+					}
+					mvaddstr(row, PREVIEW_COL, line + off);
+					if (save)
+						line[off + previewwidth] = save;
+					++row;
+					off += previewwidth;
+				} while (off < (int)len && row < maxrows);
 			}
+			fclose(fp);
+		}
+		if (fd >= 0)
 			waitpid(pid, NULL, 0);
-		} else
-			close(pipefd[0]);
 		return;
 	}
 
