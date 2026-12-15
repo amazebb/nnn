@@ -10626,6 +10626,21 @@ static bool is_text_file(const char *fpath)
 	return TRUE;
 }
 
+#define PREVIEW_MAX_ENTS 1024 /* Folder entries sorted for the preview */
+
+struct pent {
+	bool dir;
+	char name[NAME_MAX + 1];
+};
+
+/* Folders first, then the listing's name order */
+static int pentcmp(const void *va, const void *vb)
+{
+	const struct pent *pa = va, *pb = vb;
+
+	return pa->dir != pb->dir ? pb->dir - pa->dir : namecmpfn(pa->name, pb->name);
+}
+
 /*
  * Draw the preview pane for the currently hovered file
  * If the plugin .npreview is found, it is used.
@@ -10736,29 +10751,47 @@ static void preview_pane(const char *path)
 	if (lstat(fpath, &sb) == -1)
 		return;
 
-	/* For directories, show entry count */
+	/* For directories, list folders first, then files, in the listing's name order */
 	if (S_ISDIR(sb.st_mode)) {
 		DIR *dirp = opendir(fpath);
 		if (!dirp)
 			return;
 
-		int count = 0;
+		struct pent *ents = malloc(PREVIEW_MAX_ENTS * sizeof(*ents));
+		int count = 0, maxlines = xlines - 3; /* Rows 1 to xlines - 3 */
 		struct dirent *dp;
-		char namebuf[PATH_MAX];
-		int maxlines = xlines - 4; /* Leave header and status lines */
+		struct stat esb;
 
-		mvaddstr(1, PREVIEW_COL, "[directory]");
+		while (ents && count < PREVIEW_MAX_ENTS && (dp = readdir(dirp))) {
+			const char *name = dp->d_name;
 
-		while ((dp = readdir(dirp)) && count < maxlines) {
-			if (dp->d_name[0] == '.' && (!dp->d_name[1]
-			    || (dp->d_name[1] == '.' && !dp->d_name[2])))
+			if (name[0] == '.' && (!cfg.showhidden || !name[1] || (name[1] == '.' && !name[2])))
 				continue;
-			snprintf(namebuf, sizeof(namebuf), "%.*s",
-				 previewwidth, dp->d_name);
-			mvaddstr(2 + count, PREVIEW_COL, namebuf);
-			++count;
+
+			bool dir = dp->d_type == DT_DIR;
+
+			if (dp->d_type == DT_LNK || dp->d_type == DT_UNKNOWN)
+				dir = !fstatat(dirfd(dirp), name, &esb, 0) && S_ISDIR(esb.st_mode);
+			ents[count].dir = dir;
+			xstrsncpy(ents[count++].name, name, sizeof(ents->name));
 		}
 		closedir(dirp);
+
+		if (ents) {
+			qsort(ents, count, sizeof(*ents), pentcmp);
+			for (int i = 0; i < count && i < maxlines; ++i) {
+				int attrs = (ents[i].dir ? A_BOLD : 0);
+
+				if (ents[i].name[0] == '.')
+					attrs |= A_ITALIC | A_DIM;
+
+				attron(attrs);
+				mvprintw(1 + i, PREVIEW_COL, "%.*s%s", previewwidth - ents[i].dir,
+					 ents[i].name, ents[i].dir ? "/" : "");
+				attroff(attrs);
+			}
+			free(ents);
+		}
 		return;
 	}
 
