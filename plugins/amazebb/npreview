@@ -1,0 +1,20 @@
+#!/bin/sh
+# Text previews for the P pane that nnn.c does not do itself.
+# nnn runs the plugin named .npreview first, as: .npreview PATH WIDTH HEIGHT
+# and shows what it prints; a file it prints nothing for gets nnn's own preview
+# (images, video, PDF, archives, folders, text). Installed as .npreview by install-plugins.sh.
+
+exec </dev/null
+F=$1
+H=${3:-25}
+ext=$(printf '%s' "${F##*.}" | tr '[:upper:]' '[:lower:]')
+
+has() { command -v "$1" >/dev/null 2>&1; }
+
+case $ext in
+json) has jq && jq . "$F" ;;
+plist) plutil -p "$F" ;;
+doc | docx | rtf | odt) textutil -convert txt -stdout "$F" ;;
+mp3 | flac | wav | m4a | aac | ogg | opus | aiff) has mediainfo && mediainfo "$F" ;;
+db | sqlite | sqlite3) has sqlite3 && sqlite3 -readonly "$F" .schema ;;
+esac 2>/dev/null | head -n "$H"

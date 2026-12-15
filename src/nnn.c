@@ -10737,23 +10737,7 @@ static void preview_pane(const char *path)
 	char fpath[PATH_MAX];
 	mkpath(path, pdents[cur].name, fpath);
 
-	struct stat isb;
-
-	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
-		xstrsncpy(imgpath, fpath, PATH_MAX);
-		imgmtime = isb.st_mtime;
-		imgbytes = isb.st_size;
-		/* The old image can only stay up if the new one covers it */
-		if (imgcol != PREVIEW_COL + 1 || imgw != previewwidth || imgh != xlines - 3)
-			img_clear();
-		imgcol = PREVIEW_COL + 1;
-		imgw = previewwidth;
-		imgh = xlines - 3;
-		imgpending = TRUE;
-		return;
-	}
-
-	/* Auto-detect .npreview plugin */
+	/* The .npreview plugin, if any, goes first; no output from it means the built-in preview */
 	if (!previewer) {
 		previewer = malloc(PATH_MAX); /* mkpath() needs PATH_MAX and adds a '/' */
 		if (previewer)
@@ -10769,6 +10753,8 @@ static void preview_pane(const char *path)
 		pid_t pid;
 		int fd = spawn_pipe(argv, &pid, FALSE);
 		FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
+
+		bool drew = FALSE;
 
 		if (fd >= 0 && !fp)
 			close(fd);
@@ -10805,9 +10791,27 @@ static void preview_pane(const char *path)
 				} while (off < (int)len && row < maxrows);
 			}
 			fclose(fp);
+			drew = row > 1;
 		}
 		if (fd >= 0)
 			waitpid(pid, NULL, 0);
+		if (drew)
+			return;
+	}
+
+	struct stat isb;
+
+	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
+		xstrsncpy(imgpath, fpath, PATH_MAX);
+		imgmtime = isb.st_mtime;
+		imgbytes = isb.st_size;
+		/* The old image can only stay up if the new one covers it */
+		if (imgcol != PREVIEW_COL + 1 || imgw != previewwidth || imgh != xlines - 3)
+			img_clear();
+		imgcol = PREVIEW_COL + 1;
+		imgw = previewwidth;
+		imgh = xlines - 3;
+		imgpending = TRUE;
 		return;
 	}
 

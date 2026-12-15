@@ -17,7 +17,7 @@ dest=${1:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/plugins}
 
 # Required first (dotfiles nnn or our plugins call by name): .nmv batch rename, .pluglist and README.md for
 # the ; Tab list. Dropped as optional: .cbcp and .ntfy (only with -x),
-# .npreview (nnn has a built-in previewer) and .iconlookup (only with NNN_ICONLOOKUP, which we leave off).
+# the upstream .npreview (ours is plugins/amazebb/npreview, installed as .npreview) and .iconlookup (only with NNN_ICONLOOKUP, which we leave off).
 keep='
 .nmv
 .pluglist
@@ -37,6 +37,8 @@ fi
 # Our own plugins: the whole plugins/amazebb folder
 mkdir -p "$dest/amazebb"
 cp -pR "$src/amazebb/." "$dest/amazebb/"
+# nnn looks for .npreview at the top of the folder
+cp -p "$src/amazebb/npreview" "$dest/.npreview"
 
 for f in $keep; do
 	mkdir -p "$dest/$(dirname "$f")"
