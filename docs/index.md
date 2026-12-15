@@ -16,10 +16,12 @@ Everything upstream does still works. The additions fall into four groups: a [cl
 Rounded pills for contexts, the path, the status line and prompts. Help, stats and confirmations open as [floating windows](man.html#floating-windows), and the hovered row has a marker. Only the contexts in use are shown, and choice prompts are picked with the arrow keys. Details are under [appearance](man.html#appearance).
 
 <div class="tabs">
-<input type="radio" name="ui" id="ui-0" checked><label for="ui-0">Plugins</label>
-<input type="radio" name="ui" id="ui-1"><label for="ui-1">Sort</label>
-<input type="radio" name="ui" id="ui-2"><label for="ui-2">Confirm</label>
+<input type="radio" name="ui" id="ui-0" checked><label for="ui-0">List</label>
+<input type="radio" name="ui" id="ui-1"><label for="ui-1">Plugins</label>
+<input type="radio" name="ui" id="ui-2"><label for="ui-2">Sort</label>
+<input type="radio" name="ui" id="ui-3"><label for="ui-3">Confirm</label>
 <div class="tab-panels">
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-list-light.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, light theme" loading="lazy"><img class="th-dark" src="img/ui-list-dark.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, dark theme" loading="lazy"><figcaption>Git status: the top line shows the branch and counts (+ staged, ~ changed, ? untracked, ↑ ahead), and marks sit beside changed files</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-plugins-light.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, light theme" loading="lazy"><img class="th-dark" src="img/ui-plugins-dark.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, dark theme" loading="lazy"><figcaption>The plugin list opens in a rounded window with button pills</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-sort-light.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, light theme" loading="lazy"><img class="th-dark" src="img/ui-sort-dark.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, dark theme" loading="lazy"><figcaption>Choices are pills: pick with Left and Right, or press the key</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills; Esc cancels</figcaption></figure>
