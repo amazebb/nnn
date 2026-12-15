@@ -3386,6 +3386,37 @@ static bool is_image(const char *path)
 	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
 	"chafa \"$@\" \"$t\"; r=$?; rm -f \"$t\"; exit $r"
 
+/* Run argv with stdout on a pipe (its read end is returned, -1 on failure), stdin and stderr empty */
+static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
+{
+	posix_spawn_file_actions_t actions;
+	posix_spawnattr_t attr;
+	int pipefd[2];
+
+	if (pipe(pipefd))
+		return -1;
+	fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
+	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+	posix_spawnattr_init(&attr);
+	if (newgroup) /* pgid = pid, so the whole group can be killed */
+		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+
+	int err = posix_spawnp(pid, argv[0], &actions, &attr, argv, environ);
+
+	posix_spawnattr_destroy(&attr);
+	posix_spawn_file_actions_destroy(&actions);
+	close(pipefd[1]);
+	if (err) {
+		close(pipefd[0]);
+		return -1;
+	}
+	return pipefd[0];
+}
+
 /* Fill argv to draw imgpath at size (kept by the caller): chafa itself, or the script for RAW */
 static void img_argv(char **a, const char *size)
 {
@@ -3436,38 +3467,10 @@ static bool img_start(void)
 	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
 	img_argv(argv, size);
 
-	posix_spawn_file_actions_t actions;
-	int pipefd[2];
-
-	if (pipe(pipefd))
+	imgfd = spawn_pipe(argv, &imgpid, TRUE);
+	if (imgfd < 0)
 		return FALSE;
-	fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
-	if (posix_spawn_file_actions_init(&actions)) {
-		close(pipefd[0]);
-		close(pipefd[1]);
-		return FALSE;
-	}
-	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
-	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
-	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
-	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 
-	posix_spawnattr_t attr;
-
-	posix_spawnattr_init(&attr);
-	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP); /* Its own group, pgid = pid */
-
-	int err = posix_spawnp(&imgpid, argv[0], &actions, &attr, argv, environ);
-
-	posix_spawnattr_destroy(&attr);
-	posix_spawn_file_actions_destroy(&actions);
-	close(pipefd[1]);
-	if (err) {
-		close(pipefd[0]);
-		return FALSE;
-	}
-
-	imgfd = pipefd[0];
 	imglen = imgcap = 0;
 	return TRUE;
 }
@@ -10642,6 +10645,58 @@ static bool is_text_file(const char *fpath)
 	return TRUE;
 }
 
+static const char * const tarexts[] = {"tar", "tgz", "tbz", "tbz2", "txz", "tzst", "7z", "rar", "iso"};
+static const char * const zipexts[] = {"zip", "jar"};
+
+/* Names in an archive, as many as fit; FALSE if the file is not one tar or unzip can list */
+static bool preview_archive(const char *fpath, int width, int rows)
+{
+	const char *ext = strrchr(fpath, '.');
+	bool zip = HAS_EXT(fpath, zipexts);
+	/* Compressed tarballs: .tar.gz, .tar.xz, ... */
+	bool tar = HAS_EXT(fpath, tarexts) || (ext && ext - fpath >= 4 && strstr(fpath, ".tar.") == ext - 4);
+
+	if (!zip && !tar)
+		return FALSE;
+
+	char *argv[] = {zip ? "unzip" : "tar", zip ? "-Z1" : "-tf", (char *)fpath, NULL};
+	pid_t pid;
+	int fd = spawn_pipe(argv, &pid, FALSE);
+	FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
+
+	if (!fp) {
+		if (fd >= 0)
+			close(fd);
+		return FALSE;
+	}
+
+	char line[PREVIEW_MAX_LINE];
+	int n = 0;
+
+	while (n < rows && fgets(line, sizeof(line), fp)) {
+		size_t len = xstrlen(line);
+
+		if (len && line[len - 1] == '\n')
+			line[--len] = '\0';
+		if (n == rows - 1 && fgetc(fp) != EOF) { /* One more than fits */
+			attron(A_DIM);
+			mvaddstr(1 + n++, PREVIEW_COL, "...");
+			attroff(A_DIM);
+			break;
+		}
+		if (len && line[len - 1] == '/')
+			attron(A_BOLD);
+		mvprintw(1 + n++, PREVIEW_COL, "%.*s", width, line);
+		attroff(A_BOLD);
+	}
+
+	fclose(fp);
+	kill(pid, SIGKILL); /* It may have a lot more to say */
+	while (waitpid(pid, NULL, 0) == -1 && errno == EINTR)
+		;
+	return n > 0;
+}
+
 #define PREVIEW_MAX_ENTS 1024 /* Folder entries sorted for the preview */
 
 struct pent {
@@ -10847,6 +10902,9 @@ static void preview_pane(const char *path)
 		}
 
 		if (!is_text_file(fpath)) {
+			if (preview_archive(fpath, previewwidth, xlines - 3))
+				return;
+
 			char szbuf[32];
 			mvprintw(1, PREVIEW_COL, "[binary %s]",
 				 coolsize(sb.st_size));

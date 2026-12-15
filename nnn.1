@@ -917,6 +917,9 @@ does not need: the listing on screen plus one (\fBNNN_LISTCOLS\fR, set for plugi
 images, camera RAW files (the JPEG inside them, by \fBexiftool\fR, else \fBsips\fR), on macOS PDF (first page), HEIC and BMP files (by \fBsips\fR), and video files (a frame by \fBffmpeg\fR) are drawn with \fBchafa\fR: as pixels in kitty, Ghostty, WezTerm and Rex, else as coloured block
 characters; \fB[no preview]\fR means the conversion failed.
 .Pp
+An archive (tar and its compressed forms, zip, jar, 7z, rar, iso) lists the names in it, folders bold;
+\fB...\fR ends a list that does not fit.
+.Pp
 A folder is listed with its folders first (bold, ending in /), then its files, in the name order of the listing; hidden entries are italic and dim. \fB+N more\fR ends a list that does not fit.
 .Pp
 The listing keeps what its longest name needs and the pane gets the rest, 25 to 80% of the screen;
