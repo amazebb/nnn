@@ -1811,6 +1811,11 @@ static void cancelled(void)
 	statusbar(".");
 }
 
+static bool pills_on(void)
+{
+	return pill && !g_state.oldcolor;
+}
+
 static void printmsg(const char *msg)
 {
 	attron_curctx();
@@ -1881,6 +1886,18 @@ static bool is_choice_prompt(const char *prompt)
 	return prompt == timeprompt || prompt == sortprompt;
 }
 
+/* A choice spec is options separated by /, ending in ? */
+static bool in_choice(const char *p)
+{
+	return *p && *p != '/' && *p != ']' && !(*p == '?' && !p[1]);
+}
+
+static const char *next_choice(const char *p)
+{
+	p += (*p == ']');
+	return p + (*p == '/' || *p == '?');
+}
+
 /*
  * Draw a choice prompt as one pill per option. The default option (in []) is
  * a filled message pill, the others use the context color. The key to press
@@ -1904,14 +1921,14 @@ static void printchoices(const char *spec, int sel)
 		def = (idx++ == sel); /* The selected option (the default at first) is the filled pill */
 
 		/* Option width; one that no longer fits (with caps and gap) ends the line, as in the status bar */
-		for (const char *q = p; *q && *q != '/' && *q != ']' && !(*q == '?' && !q[1]); ++q)
+		for (const char *q = p; in_choice(q); ++q)
 			w += (*q != '\'');
 		if (getcurx(stdscr) + w + PILL_EXTRA >= xcols)
 			break;
 
 		pair = def ? defpair : cfg.curctx + 1;
 		pill_open_pair(pair);
-		for (; *p && *p != '/' && *p != ']' && !(*p == '?' && !p[1]); ++p) {
+		for (; in_choice(p); ++p) {
 			if (*p == '\'') {
 				key = !key;
 				key ? attron(A_UNDERLINE) : attroff(A_UNDERLINE);
@@ -1922,10 +1939,7 @@ static void printchoices(const char *spec, int sel)
 			attroff(A_UNDERLINE);
 		pill_close_pair(pair);
 
-		if (*p == ']')
-			++p;
-		if (*p == '/' || *p == '?')
-			++p;
+		p = next_choice(p);
 	}
 
 	/* Any other key cancels in every choice prompt; Left/Right can select Esc too */
@@ -1941,7 +1955,7 @@ static void printchoices(const char *spec, int sel)
 
 static void showprompt(const char *prompt, int sel)
 {
-	if (pill && !g_state.oldcolor && is_choice_prompt(prompt))
+	if (pills_on() && is_choice_prompt(prompt))
 		printchoices(prompt, sel);
 	else
 		printmsg(prompt);
@@ -1958,7 +1972,7 @@ static int parse_choices(const char *spec, char *keys, int max, int *def)
 			*def = n, ++p;
 
 		keys[n] = '\0';
-		for (; *p && *p != '/' && *p != ']' && !(*p == '?' && !p[1]); ++p)
+		for (; in_choice(p); ++p)
 			if (*p == '\'' && !keys[n]) {
 				keys[n] = *++p;
 				if (keys[n] == '^' && p[1] && p[1] != '\'') /* '^T' is Ctrl+T */
@@ -1966,10 +1980,7 @@ static int parse_choices(const char *spec, char *keys, int max, int *def)
 			}
 		++n;
 
-		if (*p == ']')
-			++p;
-		if (*p == '/' || *p == '?')
-			++p;
+		p = next_choice(p);
 	}
 
 	return n;
@@ -1984,7 +1995,7 @@ static int get_input(const char *prompt)
 	wint_t ch[1];
 	char keys[16];
 	int sel = -1, def = -1, n = 0;
-	bool pills = prompt && pill && !g_state.oldcolor && is_choice_prompt(prompt);
+	bool pills = prompt && pills_on() && is_choice_prompt(prompt);
 
 	if (pills) {
 		n = parse_choices(prompt, keys, sizeof(keys), &def);
@@ -3184,7 +3195,7 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
 	if ((flag & F_CONFIRM) || ((flag & F_CHKRTN) && retstatus)) {
 		int status = 0;
 
-		if (pill && !g_state.oldcolor && msgcolor) {
+		if (pills_on() && msgcolor) {
 			/* Curses is suspended here: draw the message pill with escapes */
 			short fg, bg;
 
@@ -3373,7 +3384,7 @@ static bool has_ext(const char *path, const char * const exts[], size_t n)
 	return FALSE;
 }
 
-#define HAS_EXT(path, list) has_ext(path, list, sizeof(list) / sizeof(list[0]))
+#define HAS_EXT(path, list) has_ext(path, list, ELEMENTS(list))
 
 static const char * const imgexts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"};
 static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw", "dng", "orf",
@@ -4874,7 +4885,7 @@ static void showfilterinfo(void)
 	char info[REGEX_MAX] = "\0\0\0\0\0";
 
 	/* With pills the mode and case are in the prompt (printfilterline) and the sort flags in the status bar */
-	if (pill && !g_state.oldcolor && !(cfg.fileinfo && ndents))
+	if (pills_on() && !(cfg.fileinfo && ndents))
 		return;
 
 	i = getorderstr(info);
@@ -4897,7 +4908,7 @@ static void showfilterinfo(void)
  */
 static void printfilterline(const char *ln)
 {
-	if (!pill || g_state.oldcolor) {
+	if (!pills_on()) {
 		printmsg_nc(ln);
 		return;
 	}
@@ -5377,7 +5388,6 @@ static void read_zsh_history(void)
 }
 
 #ifdef NORL
-/* Reads the history file and populates command history */
 static void xread_history(const char *histpath)
 {
 	int linesread = 0;
@@ -6011,10 +6021,11 @@ static int get_kv_key(kv *kvarr, char *val, uchar_t max, uchar_t id)
 
 static size_t get_git_statuses(const char *path)
 {
+#define GIT_DOTFILES "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\""
 #define GIT_STATUS_ARGS " -c core.quotePath= status -s --no-renames --ignored=matching -uall . 2>/dev/null"
 	/* The shell expands "$HOME" quoted, so no path is ever spliced into the command */
 	FILE *fp = popen((home && !xstrcmp(path, home))
-			 ? "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\"" GIT_STATUS_ARGS
+			 ? GIT_DOTFILES GIT_STATUS_ARGS
 			 : "git" GIT_STATUS_ARGS, "r");
 	char status[PATH_MAX];
 	size_t pathindex, i = -1;
@@ -6073,7 +6084,6 @@ static char *get_git_root(const char *path, char *root)
 
 static void get_git_tracked(const char *path)
 {
-#define GIT_DOTFILES "git --git-dir=\"$HOME/.dotfiles\" --work-tree=\"$HOME\""
 #define GIT_LS_ARGS " ls-files -z . 2>/dev/null"
 	/* $HOME and folders outside any work tree belong to the dotfiles repo */
 	FILE *fp = popen((home && !xstrcmp(path, home))
@@ -6705,7 +6715,7 @@ static int list_width(int first, int end)
 /* A young pill ends in a cap which needs a cell of its own after the time */
 static int capcols(void)
 {
-	return !cfg.notime && youngstyle == YOUNG_PILL && pill && !g_state.oldcolor;
+	return !cfg.notime && youngstyle == YOUNG_PILL && pills_on();
 }
 
 static bool hovermark = TRUE; /* NNN_HOVERMARK=0 hides the marker */
@@ -6851,7 +6861,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 
 	printent_name(ent, namecols);
 
-	if (sel && pill && !g_state.oldcolor) {
+	if (sel && pills_on()) {
 		/* Indicator stays inside the highlight; trailing cap in its color */
 		if (ind)
 			addch(ind);
@@ -6869,7 +6879,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 		attroff(attrs);
 	if (ind)
 		addch(ind);
-	if (pill && !g_state.oldcolor)
+	if (pills_on())
 		clrtoeol(); /* Erase a trailing cap left by an earlier highlight */
 }
 
@@ -7323,14 +7333,9 @@ static bool buffer_command_output(char * const cmds[], char *arg1, char *arg2, s
 }
 
 /* Footer entry of a floating window as a pill; def uses the message color, others the context color */
-static bool fw_caps(void)
-{
-	return pill && !g_state.oldcolor;
-}
-
 static int fw_pill_width(const char *key, const char *label)
 {
-	return (int)xstrlen(key) + 1 + (int)xstrlen(label) + (fw_caps() ? 2 : 0) + 1;
+	return (int)xstrlen(key) + 1 + (int)xstrlen(label) + (pills_on() ? 2 : 0) + 1;
 }
 
 static void fw_pill(WINDOW *win, const char *key, const char *label, bool def)
@@ -7338,7 +7343,7 @@ static void fw_pill(WINDOW *win, const char *key, const char *label, bool def)
 	int pair = (def && msgcolor) ? C_MSG : cfg.curctx + 1;
 
 	wattron(win, COLOR_PAIR(pair));
-	if (fw_caps())
+	if (pills_on())
 		waddstr(win, PILL_L);
 	wattron(win, A_REVERSE);
 	if (*label) {
@@ -7347,7 +7352,7 @@ static void fw_pill(WINDOW *win, const char *key, const char *label, bool def)
 	}
 	waddstr(win, key);
 	wattroff(win, A_REVERSE);
-	if (fw_caps())
+	if (pills_on())
 		waddstr(win, PILL_R);
 	wattroff(win, COLOR_PAIR(pair));
 	waddch(win, ' ');
@@ -10517,7 +10522,7 @@ static void statusbar(char *path)
 	tolastln();
 
 	/* Segments (counter, time, perms, size) become pills; narrow lines drop the ones that do not fit */
-	bool segs = pill && !g_state.oldcolor;
+	bool segs = pills_on();
 
 	if (segs) {
 		pill_open();
@@ -11257,7 +11262,7 @@ static int adjust_cols(int n)
 		n -= 3;
 
 	/* 2 columns for preceding space and indicator, 1 more for the trailing cap */
-	n -= 2 + ((pill && !g_state.oldcolor) ? 1 : 0);
+	n -= 2 + (pills_on() ? 1 : 0);
 	namepad = total - n;
 	return n;
 }
@@ -11395,7 +11400,7 @@ static void redraw(char *path)
 	DPRINTF_S(path);
 
 	/* The current context and the path are pills (2 more columns each) when caps are available */
-	bool ctxpill = pill && !g_state.oldcolor;
+	bool ctxpill = pills_on();
 	/* Only the contexts in use are listed, each a pill or a number and a space */
 	int mincol = ctxpill ? 2 : 0; /* Caps of the path pill */
 
@@ -11655,7 +11660,7 @@ static void git_branch_update(const char *path)
 	gitbranch[0] = '\0';
 	gittrack = FALSE;
 	/* The top line segment follows the status column: -G / i turn both on and off */
-	if (!cfg.normalgit || !gitbranch_on || !gitpairs || !pill || g_state.oldcolor || !home)
+	if (!cfg.normalgit || !gitbranch_on || !gitpairs || !pills_on() || !home)
 		return;
 
 	snprintf(df, sizeof df, "%s/.local/share/zsh/site-functions/dotfiles/dotfiles", home);
@@ -12382,30 +12387,25 @@ nochange:
 				}
 
 				watch = TRUE; // fallthrough
-			case SEL_HIDDEN:
-				if (sel == SEL_HIDDEN) {
-					cfg.showhidden ^= 1;
-					if (cfg.filtermode)
-						presel = FILTER;
-					else { /* a message would take over the filter prompt */
-						gitstat_notice = cfg.showhidden ? "hidden: shown" : "hidden: off";
-						noticeredraw = noticelong = TRUE;
-					}
-					clearfilter();
-				}
-				copycurname(lastname);
-				goto cdfalse_begin;
+			case SEL_HIDDEN: // fallthrough
 			case SEL_TYPEVIEW:
-				if (sel == SEL_TYPEVIEW) {
+				if (sel == SEL_HIDDEN || sel == SEL_TYPEVIEW) {
 					static const char * const typemsg[] = {
 						"show: all", "show: files", "show: folders",
 					};
+					const char *msg;
 
-					cfg.typeview = (cfg.typeview + 1) % ELEMENTS(typemsg);
+					if (sel == SEL_HIDDEN) {
+						cfg.showhidden ^= 1;
+						msg = cfg.showhidden ? "hidden: shown" : "hidden: off";
+					} else {
+						cfg.typeview = (cfg.typeview + 1) % ELEMENTS(typemsg);
+						msg = typemsg[cfg.typeview];
+					}
 					if (cfg.filtermode)
 						presel = FILTER;
 					else { /* a message would take over the filter prompt */
-						gitstat_notice = typemsg[cfg.typeview];
+						gitstat_notice = msg;
 						noticeredraw = noticelong = TRUE;
 					}
 					clearfilter();
