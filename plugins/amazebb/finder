@@ -1,9 +1,11 @@
 #!/usr/bin/env sh
 
-# Description: Jump to a Finder sidebar favorite or a volume picked from a list (macOS)
+# Description: Jump to a Finder sidebar favorite or a volume picked from a list, or eject the volume (macOS)
 
 [ -p "$NNN_PIPE" ] || { echo "amazebb/finder: run this as an nnn plugin" >&2; exit 1; }
-command -v fzf >/dev/null || { printf 'fzf is not installed. Press Enter ' >&2; read -r _; exit 1; }
+
+die() { printf '%s. Press Enter ' "$1" >&2; read -r _; exit 1; }
+command -v fzf >/dev/null || die 'fzf is not installed'
 
 # 768: resolve bookmarks without UI and without mounting volumes
 list=$(osascript -l JavaScript <<'EOF'
@@ -19,13 +21,13 @@ for (var i = 0; i < items.count; i++) {
 }
 out.join("\n");
 EOF
-) || { printf 'cannot read the Finder favorites. Press Enter ' >&2; read -r _; exit 1; }
+) || die 'cannot read the Finder favorites'
 
 # Each line is "Finder name<TAB>path<TAB>full path"; entries that are not directories are dropped.
-# ctrl+t switches the list between the first two
+# ctrl+t switches the list between the first two, ctrl+e ejects the volume
 tab=$(printf '\t')
 # Mounted volumes follow the favorites
-line=$({
+out=$({
 	printf '%s\n' "$list"
 	for v in /Volumes/*; do
 		printf '%s\t%s\n' "$v" "$v"
@@ -39,10 +41,28 @@ line=$({
 	(*) short=$d ;;
 	esac
 	printf '%s\t%s\t%s\n' "$name" "$short" "$d"
-done | fzf --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites ' \
-	--prompt='Favorite> ' --input-border --input-label=' ^T: paths ' \
+done | fzf --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites  ^E: eject ' \
+	--prompt='Favorite> ' --input-border --input-label=' ^T: paths ' --expect=ctrl-e \
 	--list-border --bind='focus:transform-list-label:printf " %s " {2}' \
 	--bind='ctrl-t:transform:[ "$FZF_WITH_NTH" = 2 ] &&
 		echo "change-with-nth(1)+change-input-label( ^T: paths )" ||
 		echo "change-with-nth(2)+change-input-label( ^T: names )"') || exit 0
-printf '0c%s' "${line##*"$tab"}" >"$NNN_PIPE"
+# The first line is the key that was pressed, empty for Enter
+nl='
+'
+key=${out%%"$nl"*}
+dir=${out##*"$tab"}
+
+[ "$key" = ctrl-e ] || { printf '0c%s' "$dir" >"$NNN_PIPE"; exit; }
+
+# Only a volume itself: not a folder on one, nor the link to the startup disk
+[ "${dir%/*}" = /Volumes ] && [ ! -L "$dir" ] || die 'Eject: only an external volume can be ejected'
+name=${dir##*/}
+
+# A volume cannot be ejected while a process is in it, and nnn is the one here
+case $(pwd -P)/ in
+"$dir"/*) die "Eject: nnn is on $name, leave it first (~)" ;;
+esac
+
+printf 'Ejecting %s ...\n' "$name"
+msg=$(diskutil eject "$dir" 2>&1) || die "Eject failed: $msg"
