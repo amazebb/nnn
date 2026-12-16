@@ -18,7 +18,7 @@ line=$(zoxide query -l | awk -v home="$HOME" '{
 		shown = "~" substr($0, length(home) + 1)
 	print shown "\t" $0
 }' | FZF_DEFAULT_OPTS=${_ZO_FZF_OPTS-"$FZF_DEFAULT_OPTS --exact --no-sort"} \
-	fzf --delimiter='\t' --with-nth=1) || exit 0
+	fzf --no-height --delimiter='\t' --with-nth=1) || exit 0
 dir=${line#*"$(printf '\t')"}
 [ -d "$dir" ] && zoxide add -- "$dir"
 printf '0c%s' "$dir" >"$NNN_PIPE"

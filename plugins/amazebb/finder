@@ -41,12 +41,12 @@ out=$({
 	(*) short=$d ;;
 	esac
 	printf '%s\t%s\t%s\n' "$name" "$short" "$d"
-done | fzf --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites  ^E: eject ' \
-	--prompt='Favorite> ' --input-border --input-label=' ^T: paths ' --expect=ctrl-e \
+done | fzf --no-height --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites ' \
+	--prompt='Favorite> ' --input-border --input-label=' ^T Show Paths  ^E Eject ' --expect=ctrl-e \
 	--list-border --bind='focus:transform-list-label:printf " %s " {2}' \
 	--bind='ctrl-t:transform:[ "$FZF_WITH_NTH" = 2 ] &&
-		echo "change-with-nth(1)+change-input-label( ^T: paths )" ||
-		echo "change-with-nth(2)+change-input-label( ^T: names )"') || exit 0
+		echo "change-with-nth(1)+change-input-label( ^T Show Paths  ^E Eject )" ||
+		echo "change-with-nth(2)+change-input-label( ^T Show Names  ^E Eject )"') || exit 0
 # The first line is the key that was pressed, empty for Enter
 nl='
 '

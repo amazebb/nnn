@@ -20,7 +20,7 @@ hist=${HISTFILE:-$HOME/.zsh_history}
 cmd=$(awk '!/:0;\\$/ ' "$hist" |
     LC_ALL=C awk '!NF{if(cont){printf "\n";cont=0};next} /\\$/{gsub(/\\+$/,"");printf "%s ",$0;cont=1;next} {print;cont=0}' | LC_ALL=C sed 's/;/ /' | cut -d: -f 2- | uniq -f 1 |
     awk -F':0' '{printf("%s %s\n",strftime("%Y-%m-%d %H:%M", $1), substr($0,index($0,$2)))}' |
-    fzf --tac --no-sort \
+    fzf --no-height --tac --no-sort \
         --preview 'printf "%s\n" {3..}' --preview-window down:3:hidden:wrap \
         --bind '?:toggle-preview' --no-mouse \
         --header='History (?:Toggle preview)')
