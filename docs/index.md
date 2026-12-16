@@ -37,7 +37,7 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | --- | --- |
 | Images: PNG, JPEG, GIF, WebP, TIFF | pixels in kitty, Ghostty, WezTerm and Rex, colored blocks elsewhere, drawn by `chafa` |
 | Camera RAW, HEIC, BMP | the embedded image, through `exiftool` or `sips` (HEIC and BMP on macOS) |
-| PDF, EPUB | the first page, through `mutool`. A PDF falls back to `pdftoppm` or `sips` |
+| PDF, EPUB, AZW3, AZW, MOBI | the first page of a PDF through `pdftoppm`, the cover of a book through calibre, else `mutool` or (PDF) `sips` |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
 | Other binaries | size, type from `file` and a hex dump |

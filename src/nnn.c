@@ -3381,7 +3381,7 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 	"dcr", "iiq"};
 
 static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a JPEG by sips */
-static const char * const docexts[] = {"pdf", "epub"}; /* The first page, by mutool */
+static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /* Cover or first page */
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
 
@@ -3401,29 +3401,28 @@ static bool is_image(const char *path)
  * $1 folder to make, $2 count, then a kind and a file for each image, then chafa and its
  * options. Kinds: i chafa reads it (linked, never written through: one that is empty is
  * treated as unreadable), r RAW (the embedded preview), v video (a frame 3 s in, else the
- * first), else mutool (PDF, EPUB), pdftoppm (PDF, as cropped) and then sips. In a grid, a file with no JPEG gets a
- * transparent pixel to keep its cell.
+ * first), d a document (pdftoppm for a PDF as cropped, else calibre, then mutool), and last sips. In a grid, a file with no JPEG gets a
+ * transparent pixel (QOI) to keep its cell.
  */
-#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=1000; shift 2; e() { [ -s \"$t\" ]; }; mkdir -m 700 \"$d\" || exit; " \
-	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n - 1)) i=$((i + 1)); shift 2; t=$d/$i.jpg; " \
+#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=100; shift 2; e(){ [ -s \"$t\" ];}; mkdir -m700 \"$d\" || exit; " \
+	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n-1)) i=$((i+1)); shift 2; t=$d/$i.jpg; " \
 	"case $m in " \
-	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\"; continue; };; " \
+	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\";continue;};; " \
 	"r) for s in PreviewImage JpgFromRaw; do e || exiftool -b -$s \"$f\" >\"$t\"; done;; " \
 	"v) for s in 3 0; do e || " \
-	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 -vf scale=1920:-2 \"$t\"; done;; " \
-	"s) mutool draw -r150 -F png -o \"$t\" \"$f\" 1; " \
-	"e || pdftoppm -cropbox -singlefile -jpeg -scale-to 1920 \"$f\" \"$d/$i\";; " \
+	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 \"$t\"; done;; " \
+	"d) pdftoppm -cropbox -singlefile -jpeg \"$f\" \"$d/$i\"; e || ebook-meta \"$f\" --get-cover=\"$t\" >&2; e || mutool draw -r150 -F png -o \"$t\" \"$f\" 1; " \
+	";; " \
 	"esac; " \
 	"e || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >&2; " \
-	"e || [ $c = 1 ] || printf 'GIF89a\\1\\0\\1\\0\\200\\0\\0\\0\\0\\0\\0\\0\\0" \
-	"!\\371\\4\\1\\0\\0\\0\\0,\\0\\0\\0\\0\\1\\0\\1\\0\\0\\2\\2D\\1\\0;' >\"$t\"; done; " \
+	"e || [ $c = 1 ] || printf 'qoif\\0\\0\\0\\1\\0\\0\\0\\1\\4\\0\\0\\0\\0\\0\\0\\0\\0\\1' >\"$t\"; done; " \
 	"\"$@\" \"$d\"/*; r=$?; rm -rf \"$d\"; exit $r"
 
 /* How chafa gets at a file, for the script */
 static char *img_kind(const char *path)
 {
 	return HAS_EXT(path, rawexts) ? "r" : HAS_EXT(path, videoexts) ? "v"
-	       : HAS_EXT(path, imgexts) ? "i" : "s";
+	       : HAS_EXT(path, imgexts) ? "i" : HAS_EXT(path, docexts) ? "d" : "s";
 }
 
 /* Run argv with stdout on a pipe (its read end is returned, -1 on failure), stdin and stderr empty */
