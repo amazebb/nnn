@@ -10739,32 +10739,15 @@ static bool is_text_file(const char *fpath)
 	if (n <= 0)
 		return FALSE;
 
-	/* Reject known binary magic signatures */
-	static const struct {
-		const unsigned char bytes[8];
-		unsigned char len;
-	} magics[] = {
-		{ { '%',  'P',  'D',  'F'              }, 4 }, /* PDF */
-		{ { 0x89, 'P',  'N',  'G'              }, 4 }, /* PNG */
-		{ { 'G',  'I',  'F',  '8'              }, 4 }, /* GIF */
-		{ { 0xFF, 0xD8, 0xFF                   }, 3 }, /* JPEG */
-		{ { 'P',  'K',  0x03, 0x04             }, 4 }, /* ZIP */
-		{ { 0x7F, 'E',  'L',  'F'              }, 4 }, /* ELF */
-		{ { 0x1F, 0x8B                         }, 2 }, /* Gzip */
-		{ { 'B',  'M'                          }, 2 }, /* BMP */
-		{ { 'R',  'I',  'F',  'F'              }, 4 }, /* RIFF */
-		{ { 'O',  'g',  'g',  'S'              }, 4 }, /* OGG */
-		{ { 'f',  'L',  'a',  'C'              }, 4 }, /* FLAC */
-		{ { 'I',  'D',  '3'                    }, 3 }, /* MP3 ID3 */
-		{ { 0xFE, 0xED, 0xFA                   }, 3 }, /* Mach-O */
-		{ { 0xFD, '7',  'z',  'X',  'Z',  0x00 }, 6 }, /* XZ */
-		{ { '7',  'z',  0xBC, 0xAF, 0x27, 0x1C }, 6 }, /* 7z */
-		{ { 'S',  'Q',  'L',  'i',  't',  'e'  }, 6 }, /* SQLite */
-	};
+	/* Reject known binary magic signatures: PDF, images, archives, ELF, audio, Mach-O, SQLite */
+	static const char * const magics[] = {"%PDF", "\x89PNG", "GIF8", "\xFF\xD8\xFF", "PK\x03\x04",
+		"\x7F" "ELF", "\x1F\x8B", "BM", "RIFF", "OggS", "fLaC", "ID3", "\xFE\xED\xFA",
+		"\xFD" "7zXZ", "7z\xBC\xAF\x27\x1C", "SQLite"};
 
 	for (size_t i = 0; i < sizeof(magics) / sizeof(magics[0]); ++i) {
-		if (n >= magics[i].len
-		    && !memcmp(buf, magics[i].bytes, magics[i].len))
+		size_t len = xstrlen(magics[i]);
+
+		if ((size_t)n >= len && !memcmp(buf, magics[i], len))
 			return FALSE;
 	}
 
@@ -10789,6 +10772,62 @@ static bool is_text_file(const char *fpath)
 static const char * const tarexts[] = {"tar", "tgz", "tbz", "tbz2", "txz", "tzst", "7z", "rar", "iso"};
 static const char * const zipexts[] = {"zip", "jar"};
 
+/* The output of argv, NULL if it cannot be run */
+static FILE *spawn_read(char *const argv[], pid_t *pid)
+{
+	int fd = spawn_pipe(argv, pid, FALSE);
+	FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
+
+	if (!fp && fd >= 0)
+		close(fd);
+	return fp;
+}
+
+/* str on as many rows from row on as it needs, keeping the bottom lines; returns the next row */
+static int preview_wrap(int row, const char *str, int width)
+{
+	int len = xstrlen(str), off = 0;
+
+	do {
+		mvaddnstr(row++, PREVIEW_COL, str + off, width);
+		off += width;
+	} while (off < len && row < xlines - 2);
+	return row;
+}
+
+/* The lines of fp, tabs as spaces; one in ESC[1m ... ESC[0m is bold. FALSE if there is none */
+static bool preview_lines(FILE *fp, int width)
+{
+	char line[PREVIEW_MAX_LINE];
+	int row = 1;
+
+	while (row < xlines - 2 && fgets(line, sizeof(line), fp)) {
+		size_t len = xstrlen(line);
+
+		while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+			line[--len] = '\0';
+
+		bool bold = !strncmp(line, "\033[1m", 4);
+
+		if (bold) {
+			memmove(line, line + 4, len - 3);
+			len -= 4;
+			if (len >= 4 && !strcmp(line + len - 4, "\033[0m"))
+				line[len -= 4] = '\0';
+		}
+
+		for (size_t i = 0; i < len; ++i)
+			if (line[i] == '\t')
+				line[i] = ' ';
+
+		if (bold)
+			attron(A_BOLD);
+		row = preview_wrap(row, line, width);
+		attroff(A_BOLD);
+	}
+	return row > 1;
+}
+
 /* Names in an archive, as many as fit; FALSE if the file is not one tar or unzip can list */
 static bool preview_archive(const char *fpath, int width, int rows)
 {
@@ -10802,14 +10841,10 @@ static bool preview_archive(const char *fpath, int width, int rows)
 
 	char *argv[] = {zip ? "unzip" : "tar", zip ? "-Z1" : "-tf", (char *)fpath, NULL};
 	pid_t pid;
-	int fd = spawn_pipe(argv, &pid, FALSE);
-	FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
+	FILE *fp = spawn_read(argv, &pid);
 
-	if (!fp) {
-		if (fd >= 0)
-			close(fd);
+	if (!fp)
 		return FALSE;
-	}
 
 	char line[PREVIEW_MAX_LINE];
 	int n = 0;
@@ -10827,7 +10862,7 @@ static bool preview_archive(const char *fpath, int width, int rows)
 		}
 		if (len && line[len - 1] == '/')
 			attron(A_BOLD);
-		mvprintw(1 + n++, PREVIEW_COL, "%.*s", width, line);
+		mvaddnstr(1 + n++, PREVIEW_COL, line, width);
 		attroff(A_BOLD);
 	}
 
@@ -10836,6 +10871,38 @@ static bool preview_archive(const char *fpath, int width, int rows)
 	while (waitpid(pid, NULL, 0) == -1 && errno == EINTR)
 		;
 	return n > 0;
+}
+
+/* Size, what file(1) makes of it and a hex dump, on as many rows as there are */
+static void preview_binary(const char *fpath, off_t size, int width, int rows)
+{
+	int row = 1;
+
+	mvprintw(row++, PREVIEW_COL, "[binary %s]", coolsize(size));
+	if (get_output("file", "-b", (char *)fpath, -1, FALSE)) {
+		g_buf[strcspn(g_buf, "\n")] = '\0';
+		row = preview_wrap(row, g_buf, width);
+	}
+
+	FILE *fp = fopen(fpath, "r");
+
+	if (!fp)
+		return;
+
+	unsigned char buf[16];
+	int n = width >= 71 ? 16 : 8, got; /* A row takes 7 + 4 * n columns */
+
+	++row; /* A blank line above the dump */
+	for (unsigned off = 0; row <= rows && (got = fread(buf, 1, n, fp)); off += got, ++row) {
+		mvprintw(row, PREVIEW_COL, "%04x", off);
+		for (int i = 0; i < got; ++i) {
+			move(row, PREVIEW_COL + 6 + 3 * i);
+			printw("%02x", buf[i]);
+			mvaddch(row, PREVIEW_COL + 7 + 3 * n + i,
+				buf[i] >= ' ' && buf[i] < 127 ? buf[i] : '.');
+		}
+	}
+	fclose(fp);
 }
 
 #define PREVIEW_MAX_ENTS 1024 /* Folder entries sorted for the preview */
@@ -11025,66 +11092,16 @@ static void preview_pane(const char *path)
 
 		char *argv[] = {previewer, fpath, widthbuf, heightbuf, NULL};
 		pid_t pid;
-		int fd = spawn_pipe(argv, &pid, FALSE);
-		FILE *fp = fd < 0 ? NULL : fdopen(fd, "r");
+		FILE *fp = spawn_read(argv, &pid);
 
-		bool drew = FALSE;
-
-		if (fd >= 0 && !fp)
-			close(fd);
 		if (fp) {
-			char line[PREVIEW_MAX_LINE];
-			int row = 1;
-			int maxrows = xlines - 2;
+			bool drew = preview_lines(fp, previewwidth);
 
-			while (row < maxrows && fgets(line, sizeof(line), fp)) {
-				size_t len = xstrlen(line);
-				if (len > 0 && line[len - 1] == '\n')
-					line[--len] = '\0';
-				if (len > 0 && line[len - 1] == '\r')
-					line[--len] = '\0';
-
-				/* A line wrapped in ESC[1m ... ESC[0m is bold */
-				bool bold = !strncmp(line, "\033[1m", 4);
-
-				if (bold) {
-					memmove(line, line + 4, len - 3);
-					len -= 4;
-					if (len >= 4 && !strcmp(line + len - 4, "\033[0m"))
-						line[len -= 4] = '\0';
-				}
-
-				/* Replace tabs with spaces */
-				for (size_t i = 0; i < len; ++i)
-					if (line[i] == '\t')
-						line[i] = ' ';
-
-				/* Wrap long lines across multiple rows */
-				int off = 0;
-
-				if (bold)
-					attron(A_BOLD);
-				do {
-					char save = '\0';
-					if ((int)(len - off) > previewwidth) {
-						save = line[off + previewwidth];
-						line[off + previewwidth] = '\0';
-					}
-					mvaddstr(row, PREVIEW_COL, line + off);
-					if (save)
-						line[off + previewwidth] = save;
-					++row;
-					off += previewwidth;
-				} while (off < (int)len && row < maxrows);
-				attroff(A_BOLD);
-			}
 			fclose(fp);
-			drew = row > 1;
-		}
-		if (fd >= 0)
 			waitpid(pid, NULL, 0);
-		if (drew)
-			return;
+			if (drew)
+				return;
+		}
 	}
 
 	struct stat isb;
@@ -11186,8 +11203,6 @@ static void preview_pane(const char *path)
 		/* Resolve symlink for further preview */
 		if (stat(fpath, &sb) == -1)
 			return;
-		if (!S_ISREG(sb.st_mode))
-			return;
 	}
 
 	/* For regular files, show content preview if text */
@@ -11198,53 +11213,17 @@ static void preview_pane(const char *path)
 		}
 
 		if (!is_text_file(fpath)) {
-			if (preview_archive(fpath, previewwidth, xlines - 3))
-				return;
-
-			char szbuf[32];
-			mvprintw(1, PREVIEW_COL, "[binary %s]",
-				 coolsize(sb.st_size));
-			(void)szbuf;
+			if (!preview_archive(fpath, previewwidth, xlines - 3))
+				preview_binary(fpath, sb.st_size, previewwidth, xlines - 3);
 			return;
 		}
 
 		FILE *fp = fopen(fpath, "r");
-		if (!fp)
-			return;
 
-		char line[PREVIEW_MAX_LINE];
-		int row = 1;
-		int maxrows = xlines - 2; /* Leave top and bottom lines */
-
-		while (row < maxrows && fgets(line, sizeof(line), fp)) {
-			/* Strip trailing newline */
-			size_t len = xstrlen(line);
-			if (len > 0 && line[len - 1] == '\n')
-				line[--len] = '\0';
-			if (len > 0 && line[len - 1] == '\r')
-				line[--len] = '\0';
-
-			/* Replace tabs with spaces for consistent display */
-			for (size_t i = 0; i < len; ++i)
-				if (line[i] == '\t')
-					line[i] = ' ';
-
-			/* Wrap long lines across multiple rows */
-			int off = 0;
-			do {
-				char save = '\0';
-				if ((int)(len - off) > previewwidth) {
-					save = line[off + previewwidth];
-					line[off + previewwidth] = '\0';
-				}
-				mvaddstr(row, PREVIEW_COL, line + off);
-				if (save)
-					line[off + previewwidth] = save;
-				++row;
-				off += previewwidth;
-			} while (off < (int)len && row < maxrows);
+		if (fp) {
+			preview_lines(fp, previewwidth);
+			fclose(fp);
 		}
-		fclose(fp);
 	}
 }
 

@@ -877,7 +877,7 @@ _______________ + ________________________________ + _________________
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR
  Bookmarks      | Esc goes back                    | \fBBOOKMARKS\fR
  Clipboard      | C, ^B copy names and paths       | \fBKEYBINDS\fR
- Preview pane   | P: images, thumbnails, archives, .npreview  | \fBPREVIEW PANE\fR
+ Preview pane   | P: images, thumbnails, archives, hex dump    | \fBPREVIEW PANE\fR
  Quick Look     | Plugin, no longer built in (;;)  | \fBCHANGES\fR
  Help (?)       | Bold keys, shows the position    | \fBKEYBINDS\fR
  SSH            | user@host before the top path    | \fBENVIRONMENT\fR
@@ -934,6 +934,9 @@ width and height, and shows the text it prints (its input is empty, its errors a
 .Pp
 An archive (tar and its compressed forms, zip, jar, 7z, rar, iso) lists the names in it, folders bold;
 \fB...\fR ends a list that does not fit.
+.Pp
+Any other binary file shows its size, its type as told by \fBfile\fR and a hex dump of its first bytes, 8
+or 16 to a row as the pane is wide.
 .Pp
 A folder is listed with its folders first (bold, ending in /), then its files, in the name order of the listing; hidden entries are italic and dim. \fB+N more\fR ends a list that does not fit.
 .Pp

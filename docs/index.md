@@ -39,6 +39,7 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool` or `sips` (PDF, HEIC and BMP on macOS) |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
+| Other binaries | size, type from `file` and a hex dump |
 | Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim. Folders with many images show [thumbnails](man.html#preview-pane) above the list |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
 
