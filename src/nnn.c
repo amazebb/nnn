@@ -3242,9 +3242,20 @@ static int imgfd = -1;
 static pid_t imgpid;
 static char *imgbuf;
 static size_t imglen, imgcap;
-static char convtmp[PATH_MAX]; /* JPEG made from RAW, PDF, HEIC, BMP or video while chafa runs */
+static char convtmp[PATH_MAX]; /* Folder of JPEGs made from RAW and the like while chafa runs */
 static time_t imgmtime; /* Of the file in imgpath, with its size */
 static off_t imgbytes;
+
+/* Thumbnails of a folder's images: a grid drawn by one script, imgpath is the folder */
+#define MAX_CONV 16 /* Thumbnails to convert first (RAW, video, ...), one by one */
+#define THUMB_WIDTH 18 /* The smallest thumbnail cell */
+#define THUMB_HEIGHT (THUMB_WIDTH / 3) /* A 3:2 image as chafa draws it, in cells of 1:2 */
+static struct {
+	int n, cols, w, h; /* n is 0 for a single image; w, h: cells, names go below h */
+	int nconv; /* How many of them are converted */
+	bool onscreen; /* The image shown is a grid, of this cols, w and h */
+	char **path;
+} thumbs;
 
 /* chafa output of the last images shown, most recent first; freed when P is off */
 #define IMG_CACHE 10
@@ -3314,7 +3325,14 @@ static bool img_reap(void)
 	while (waitpid(imgpid, &status, 0) == -1 && errno == EINTR)
 		;
 	if (convtmp[0]) { /* The script removes it unless it was killed */
-		unlink(convtmp);
+		DIR *dirp = opendir(convtmp);
+		struct dirent *dp;
+
+		while (dirp && (dp = readdir(dirp)))
+			unlinkat(dirfd(dirp), dp->d_name, 0);
+		if (dirp)
+			closedir(dirp);
+		rmdir(convtmp);
 		convtmp[0] = '\0';
 	}
 	return !status && imglen; /* Failed or killed: it may be cut off */
@@ -3373,18 +3391,38 @@ static bool is_image(const char *path)
 }
 
 /*
- * $1 file, $2 JPEG to make, $3 what it is (r: RAW, v: video, else sips only), the rest chafa
- * options. RAW: the embedded preview. Video: a frame 3 s in, else the first.
+ * $1 folder to make, $2 count, then a kind and a file for each image, then chafa and its
+ * options. Kinds: i chafa reads it (linked, never written through: one that is empty is
+ * treated as unreadable), r RAW (the embedded preview), v video (a frame 3 s in, else the
+ * first), else sips. In a grid, a file with no JPEG gets a transparent pixel to keep its cell.
  */
-#define CONV_SCRIPT "f=$1 t=$2 m=$3; shift 3; " \
+#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=1000; shift 2; mkdir -m 700 \"$d\" || exit 1; " \
+	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n - 1)) i=$((i + 1)); shift 2; t=$d/$i.jpg; " \
 	"case $m in " \
+	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\"; continue; };; " \
 	"r) exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
 	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null;; " \
 	"v) for s in 3 0; do [ -s \"$t\" ] || " \
 	"ffmpeg -v error -y -ss $s -i \"$f\" -frames:v 1 -update 1 -vf scale=1920:-2 \"$t\" </dev/null 2>/dev/null; done;; " \
 	"esac; " \
 	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
-	"chafa \"$@\" \"$t\"; r=$?; rm -f \"$t\"; exit $r"
+	"[ -s \"$t\" ] || [ $c = 1 ] || printf 'GIF89a\\1\\0\\1\\0\\200\\0\\0\\0\\0\\0\\0\\0\\0" \
+	"!\\371\\4\\1\\0\\0\\0\\0,\\0\\0\\0\\0\\1\\0\\1\\0\\0\\2\\2D\\1\\0;' >\"$t\"; done; " \
+	"\"$@\" \"$d\"/*; r=$?; rm -rf \"$d\"; exit $r"
+
+/* A folder entry shown as a thumbnail: as is_image(), but no PDF */
+static bool is_thumb(const char *name)
+{
+	return HAS_EXT(name, imgexts) || HAS_EXT(name, rawexts) || HAS_EXT(name, videoexts)
+	       || (HAS_EXT(name, sipsexts) && strcasecmp(strrchr(name, '.'), ".pdf"));
+}
+
+/* How chafa gets at a file, for the script */
+static char *img_kind(const char *path)
+{
+	return HAS_EXT(path, rawexts) ? "r" : HAS_EXT(path, videoexts) ? "v"
+	       : HAS_EXT(path, sipsexts) ? "s" : "i";
+}
 
 /* Run argv with stdout on a pipe (its read end is returned, -1 on failure), stdin and stderr empty */
 static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
@@ -3417,12 +3455,17 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 	return pipefd[0];
 }
 
-/* Fill argv to draw imgpath at size (kept by the caller): chafa itself, or the script for RAW */
+/*
+ * Fill argv to draw imgpath at size, or the grid of thumbnails: chafa itself, or the
+ * script if any is to be made into a JPEG first
+ */
 static void img_argv(char **a, const char *size)
 {
 	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
-	char *mode = HAS_EXT(imgpath, rawexts) ? "r" : HAS_EXT(imgpath, videoexts) ? "v" : "s";
-	bool conv = *mode != 's' || HAS_EXT(imgpath, sipsexts);
+	char *one[] = {imgpath}, **files = thumbs.n ? thumbs.path : one;
+	int n = MAX(thumbs.n, 1);
+	bool conv = thumbs.n ? thumbs.nconv > 0 : *img_kind(imgpath) != 'i';
+	static char num[12], grid[24], view[48];
 
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
@@ -3432,18 +3475,22 @@ static void img_argv(char **a, const char *size)
 		static unsigned seq;
 		const char *tmp = getenv("TMPDIR");
 
-		snprintf(convtmp, sizeof(convtmp), "%s/nnn-img.%d.%u.jpg", tmp && *tmp ? tmp : "/tmp",
+		snprintf(convtmp, sizeof(convtmp), "%s/nnn-img.%d.%u", tmp && *tmp ? tmp : "/tmp",
 			 (int)getpid(), seq++);
+		snprintf(num, sizeof(num), "%d", n);
 		*a++ = "sh";
 		*a++ = "-c";
 		*a++ = CONV_SCRIPT;
 		*a++ = "sh";
-		*a++ = imgpath;
 		*a++ = convtmp;
-		*a++ = mode;
-	} else
-		*a++ = "chafa";
+		*a++ = num;
+		for (int i = 0; i < n; ++i) {
+			*a++ = img_kind(files[i]);
+			*a++ = files[i];
+		}
+	}
 
+	*a++ = "chafa";
 	*a++ = "-f";
 	*a++ = imgkitty ? "kitty" : "symbols";
 	*a++ = "-c";
@@ -3452,22 +3499,38 @@ static void img_argv(char **a, const char *size)
 	*a++ = "--probe=off";
 	*a++ = "--polite=on";
 	*a++ = "--animate=off";
-	*a++ = "-s";
-	*a++ = (char *)size;
-	if (!conv)
-		*a++ = imgpath;
+	if (thumbs.n) {
+		int bands = imgh / (thumbs.h + 1);
+
+		/* chafa leaves 2 cells of each grid cell empty and puts the next one 1 after it */
+		snprintf(grid, sizeof(grid), "--grid=%dx%d", thumbs.cols, bands);
+		snprintf(view, sizeof(view), "--view-size=%dx%d", thumbs.cols * (thumbs.w + 2),
+			 bands * (thumbs.h + 2));
+		*a++ = "--align=bottom,mid"; /* On its name */
+		*a++ = grid;
+		*a++ = view;
+	} else {
+		*a++ = "-s";
+		*a++ = (char *)size;
+	}
+	for (int i = 0; !conv && i < n; ++i)
+		*a++ = files[i];
 	*a = NULL;
 }
 
 /* Start chafa on imgpath; FALSE if it cannot be run */
 static bool img_start(void)
 {
-	char size[24], *argv[24];
+	char size[24], **argv = malloc((2 * thumbs.n + 24) * sizeof(*argv));
+
+	if (!argv)
+		return FALSE;
 
 	snprintf(size, sizeof(size), "%dx%d", imgw, imgh);
 	img_argv(argv, size);
 
 	imgfd = spawn_pipe(argv, &imgpid, TRUE);
+	free(argv);
 	if (imgfd < 0)
 		return FALSE;
 
@@ -3485,14 +3548,49 @@ static void img_show(const char *buf, size_t len)
 		term_write("\033_Ga=d,d=A\033\\");
 	else
 		for (int row = 0; row < imgh; ++row) {
+			if (thumbs.n && row % (thumbs.h + 1) == thumbs.h)
+				continue; /* The names, drawn by curses */
 			snprintf(seq, sizeof(seq), "\033[%d;%dH\033[%dX", row + 2, imgcol, imgw);
 			term_write(seq);
 		}
 	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
 	term_write(seq);
-	term_write_len(buf, len);
-	term_write("\0338\033[?2026l");
+	if (thumbs.n) { /* The rows of a grid start at the left edge of the screen */
+		size_t start = 0;
+
+		snprintf(seq, sizeof(seq), "\033[%dG", imgcol);
+		for (size_t i = 0; i < len; ++i)
+			if (buf[i] == '\r' || buf[i] == '\n') {
+				term_write_len(buf + start, i + 1 - start);
+				term_write(seq);
+				start = i + 1;
+			}
+		term_write_len(buf + start, len - start);
+	} else
+		term_write_len(buf, len);
+
+	int y, x;
+
+	getyx(curscr, y, x); /* chafa --grid saves the cursor too, over ours */
+	snprintf(seq, sizeof(seq), "\0338\033[%d;%dH\033[?2026l", y + 1, x + 1);
+	term_write(seq);
 	imgshown = TRUE;
+	thumbs.onscreen = thumbs.n > 0;
+
+	/* chafa leaves out a grid cell it cannot draw, moving the rest; kitty images are counted */
+	int drawn = 0;
+	bool count = thumbs.n && imgkitty;
+
+	for (const char *p = buf; count && (p = memmem(p, buf + len - p, "a=T", 3)); p += 3)
+		++drawn;
+	if (count && drawn < thumbs.n) { /* Red, the colour of unknown files; reverse without colours */
+		int attr = fcolors[C_UND] ? COLOR_PAIR(C_UND) | A_BOLD : A_REVERSE;
+
+		attron(attr);
+		mvaddnstr(xlines - 2, imgcol - 1, "some images failed, names may not match", imgw);
+		attroff(attr);
+		refresh();
+	}
 }
 
 /*
@@ -10700,7 +10798,7 @@ static bool preview_archive(const char *fpath, int width, int rows)
 #define PREVIEW_MAX_ENTS 1024 /* Folder entries sorted for the preview */
 
 struct pent {
-	bool dir;
+	bool dir, img, thumb;
 	char name[NAME_MAX + 1];
 };
 
@@ -10710,6 +10808,140 @@ static int pentcmp(const void *va, const void *vb)
 	const struct pent *pa = va, *pb = vb;
 
 	return pa->dir != pb->dir ? pb->dir - pa->dir : namecmpfn(pa->name, pb->name);
+}
+
+/* A name centred in a thumbnail cell, cut to its width */
+static void thumb_name(int y, int x, const char *name, int width)
+{
+	wchar_t w[NAME_MAX + 1];
+	size_t len = mbstowcs(w, name, NAME_MAX);
+
+	if (len == (size_t)-1)
+		return;
+	w[len] = L'\0';
+
+	int cols;
+
+	while (len && ((cols = wcswidth(w, len)) < 0 || cols > width))
+		--len;
+	if (len)
+		mvaddnwstr(y, x + (width - cols) / 2, w, len);
+}
+
+static void thumbs_reset(void)
+{
+	for (int i = 0; i < thumbs.n; ++i)
+		free(thumbs.path[i]);
+	free(thumbs.path);
+	thumbs.path = NULL;
+	thumbs.n = thumbs.nconv = 0;
+}
+
+/*
+ * Queue a grid of the folder's first images if they are at least a quarter of its
+ * entries, leaving up to half the pane to list the rest. Returns the rows used.
+ */
+static int preview_thumbs(const char *dpath, struct pent *ents, int count, int total, int rows)
+{
+	const char *env = getenv("NNN_THUMBS");
+	int n = 0, nconv = 0, width = PREVIEW_WIDTH;
+
+	if ((env && !strcmp(env, "0")) || !isatty(STDOUT_FILENO))
+		return 0;
+
+	for (int i = 0; i < count; ++i)
+		if (ents[i].img) {
+			++n;
+			nconv += *img_kind(ents[i].name) != 'i';
+		}
+	if (!n || n * 4 < total)
+		return 0;
+
+	/* How many fit at the smallest size */
+	int fit = n - MAX(nconv - MAX_CONV, 0);
+	int maxcols = MAX(1, (width + 1) / (THUMB_WIDTH + 1));
+	/* The other files, on up to half the pane */
+	int list = MIN(total - n, rows / 2);
+	bool over = fit < n
+		    || fit > maxcols * MAX(1, (rows - list - (list > 0)) / (THUMB_HEIGHT + 1));
+
+	/* A blank line above them, and "+N files" if not all images fit */
+	int room = rows - list - (list > 0 || over) - over;
+
+	if (room < 4)
+		return 0;
+
+	int maxbands = MAX(1, room / (THUMB_HEIGHT + 1));
+	int shown = MIN(fit, maxcols * maxbands);
+
+	/* The columns that make them largest, for 3:2 images (w = 3 * h) */
+	int cols = 0, best = 0;
+
+	for (int c = 1, b; c <= maxcols; ++c) {
+		int size = MIN((width + 1) / c - 1, (room / (b = (shown + c - 1) / c) - 1) * 3);
+
+		if (b <= maxbands && size > best) {
+			best = size;
+			cols = c;
+		}
+	}
+	if (!cols)
+		return 0;
+
+	/* No taller than such an image needs, to keep each name under its image */
+	int w = (width + 1) / cols - 1, h = MIN(room / ((shown + cols - 1) / cols) - 1, (w + 2) / 3);
+	/* Of what and where the grid is, to find it in the cache */
+	unsigned long long hash = ((PREVIEW_COL * 31ULL + cols) * 31 + w) * 31 + h;
+	/* The old image can only stay up if the new one has its names where it had them */
+	bool keep = thumbs.onscreen && thumbs.cols == cols && thumbs.w == w && thumbs.h == h
+		    && imgcol == PREVIEW_COL + 1 && imgw == width;
+
+	thumbs.cols = cols;
+	thumbs.w = w;
+	thumbs.h = h;
+	thumbs.path = malloc(shown * sizeof(*thumbs.path));
+	for (int i = 0; thumbs.path && i < count && thumbs.n < shown; ++i) {
+		if (!ents[i].img)
+			continue;
+
+		char path[PATH_MAX];
+		struct stat sb;
+
+		mkpath(dpath, ents[i].name, path);
+
+		bool conv = *img_kind(path) != 'i';
+
+		if ((conv && thumbs.nconv == MAX_CONV) || !(thumbs.path[thumbs.n] = strdup(path)))
+			continue;
+		thumbs.nconv += conv;
+		ents[i].thumb = TRUE;
+		if (!stat(path, &sb))
+			hash = hash * 31 + sb.st_mtime + sb.st_size;
+		for (const char *c = path; *c; ++c)
+			hash = hash * 31 + (uchar_t)*c;
+
+		attron(A_DIM);
+		thumb_name(1 + thumbs.n / cols * (h + 1) + h,
+			   PREVIEW_COL + thumbs.n % cols * (w + 1), ents[i].name, w);
+		attroff(A_DIM);
+		++thumbs.n;
+	}
+
+	if (!thumbs.n)
+		return 0;
+
+	int bands = (thumbs.n + cols - 1) / cols;
+
+	if (!keep || imgh != bands * (h + 1))
+		img_clear();
+	xstrsncpy(imgpath, dpath, PATH_MAX);
+	imgmtime = 0;
+	imgbytes = (off_t)hash;
+	imgcol = PREVIEW_COL + 1;
+	imgw = width;
+	imgh = bands * (h + 1);
+	imgpending = TRUE;
+	return imgh;
 }
 
 /*
@@ -10727,6 +10959,8 @@ static void preview_pane(const char *path)
 
 	if (!PREVIEW_FITS)
 		return;
+
+	thumbs_reset(); /* redraw() cancelled the grid, if any; preview_thumbs() queues it again */
 
 	/* Draw vertical border */
 	for (int i = 0; i < xlines - 1; ++i) {
@@ -10860,6 +11094,9 @@ static void preview_pane(const char *path)
 			if (dp->d_type == DT_LNK || dp->d_type == DT_UNKNOWN)
 				dir = !fstatat(dirfd(dirp), name, &esb, 0) && S_ISDIR(esb.st_mode);
 			ents[count].dir = dir;
+			ents[count].img = !dir && (dp->d_type == DT_REG || dp->d_type == DT_LNK)
+					  && is_thumb(name);
+			ents[count].thumb = FALSE;
 			xstrsncpy(ents[count++].name, name, sizeof(ents->name));
 		}
 		closedir(dirp);
@@ -10867,22 +11104,30 @@ static void preview_pane(const char *path)
 		if (ents) {
 			qsort(ents, count, sizeof(*ents), pentcmp);
 			int total = count + over;
-			int shown = total > maxlines && maxlines > 1 ? maxlines - 1 : maxlines;
+			int top = preview_thumbs(fpath, ents, count, total, maxlines);
+			int first = top ? top + 1 : 0; /* A blank line below a grid */
+			int lines = maxlines - first, left = total - thumbs.n;
+			int shown = left > lines && (top || lines > 1) ? lines - 1 : lines;
+			int row = 0;
 
-			for (int i = 0; i < count && i < shown; ++i) {
+			for (int i = 0; i < count && row < shown; ++i) {
+				if (ents[i].thumb)
+					continue;
+
 				int attrs = (ents[i].dir ? A_BOLD : 0);
 
 				if (ents[i].name[0] == '.')
 					attrs |= A_ITALIC | A_DIM;
 
 				attron(attrs);
-				mvprintw(1 + i, PREVIEW_COL, "%.*s%s", previewwidth - ents[i].dir,
-					 ents[i].name, ents[i].dir ? "/" : "");
+				mvprintw(1 + first + row++, PREVIEW_COL, "%.*s%s",
+					 previewwidth - ents[i].dir, ents[i].name, ents[i].dir ? "/" : "");
 				attroff(attrs);
 			}
-			if (total > shown && shown < maxlines) {
-				attron(A_DIM);
-				mvprintw(1 + shown, PREVIEW_COL, "+%d more", total - shown);
+			if (left > row && first + row < maxlines) { /* Below a grid not dim */
+				attron(top ? 0 : A_DIM);
+				mvprintw(1 + first + row, PREVIEW_COL, "+%d %s", left - row,
+					 !top ? "more" : left - row == 1 ? "file" : "files");
 				attroff(A_DIM);
 			}
 			free(ents);
