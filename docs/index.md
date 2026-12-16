@@ -1,17 +1,13 @@
 ---
 title: n3: a finer nnn
 description: n3 is a personal fork of the nnn file manager with a refreshed interface, a preview pane and extra plugins.
-intro: **nnn** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a polished interface, a preview pane and extra plugins.
+intro: **[nnn](features.html)** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html) and in the [manual](man.html#changes).
 ---
 
 <!-- Source of truth for the landing page text. Keys and options live on changes.md; the
 requirements tables come from FORK.md. Build with `make docs` (see AGENTS.md). -->
 
-## What this fork adds {#features}
-
-It adds a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html), and in the [manual](man.html#changes).
-
-## A cleaner interface {#interface}
+## Cleaner Interface {#interface}
 
 Rounded pills for contexts, the path, the status line and prompts. Help, stats and confirmations open as [floating windows](man.html#floating-windows), and the hovered row has a marker. Only the contexts in use are shown, and choice prompts are picked with the arrow keys. Details are under [appearance](man.html#appearance).
 
@@ -26,10 +22,10 @@ Rounded pills for contexts, the path, the status line and prompts. Help, stats a
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-plugins-light.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, light theme" loading="lazy"><img class="th-dark" src="img/ui-plugins-dark.png" width="900" height="405" alt="nnn with the Select Plugin window open over the list, dark theme" loading="lazy"><figcaption>The plugin list opens in a rounded window with button pills</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-sort-light.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, light theme" loading="lazy"><img class="th-dark" src="img/ui-sort-dark.png" width="900" height="405" alt="nnn asking for a sort key with one pill per choice, dark theme" loading="lazy"><figcaption>Choices are pills: pick with Left and Right, or press the key</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/ui-trash-light.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, light theme" loading="lazy"><img class="th-dark" src="img/ui-trash-dark.png" width="900" height="405" alt="nnn asking to trash a file in a red pill, dark theme" loading="lazy"><figcaption>Confirmations are single pills, and Esc cancels</figcaption></figure>
-<figure class="shot tab-panel"><img class="th-light" src="img/ui-help-light.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, light theme" loading="lazy"><img class="th-dark" src="img/ui-help-dark.png" width="900" height="617" alt="the nnn help screen with bold keys in sections: navigation, contexts, filter, display and files, dark theme" loading="lazy"><figcaption>The help screen groups keys by task, with the keys in bold</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/ui-help-light.png" width="900" height="405" alt="the nnn help screen with bold keys in sections: navigation, contexts and filter, light theme" loading="lazy"><img class="th-dark" src="img/ui-help-dark.png" width="900" height="405" alt="the nnn help screen with bold keys in sections: navigation, contexts and filter, dark theme" loading="lazy"><figcaption>The help screen groups keys by task, with the keys in bold</figcaption></figure>
 </div></div>
 
-## A preview pane {#preview}
+## Preview Pane {#preview}
 
 Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits the longest name, and a drawn image stays up while the next one loads, so moving through a folder does not flicker.
 
@@ -48,19 +44,21 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 
 <div class="tabs">
 <input type="radio" name="pv" id="pv-0" checked><label for="pv-0">Image</label>
-<input type="radio" name="pv" id="pv-1"><label for="pv-1">Folder</label>
-<input type="radio" name="pv" id="pv-2"><label for="pv-2">Archive</label>
-<input type="radio" name="pv" id="pv-3"><label for="pv-3">Database</label>
-<input type="radio" name="pv" id="pv-4"><label for="pv-4">Audio</label>
+<input type="radio" name="pv" id="pv-1"><label for="pv-1">Thumbnails</label>
+<input type="radio" name="pv" id="pv-2"><label for="pv-2">Folder</label>
+<input type="radio" name="pv" id="pv-3"><label for="pv-3">Archive</label>
+<input type="radio" name="pv" id="pv-4"><label for="pv-4">Database</label>
+<input type="radio" name="pv" id="pv-5"><label for="pv-5">Audio</label>
 <div class="tab-panels">
-<figure class="shot tab-panel"><img class="th-light" src="img/preview-image-light.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, light theme" loading="lazy"><img class="th-dark" src="img/preview-image-dark.jpg" width="900" height="617" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, dark theme" loading="lazy"><figcaption>An image drawn in full color beside the list, in a terminal such as Rex, Ghostty or kitty</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-image-light.jpg" width="900" height="468" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, light theme" loading="lazy"><img class="th-dark" src="img/preview-image-dark.jpg" width="900" height="468" alt="nnn previewing a photo of the Orion Nebula with the file list beside it, dark theme" loading="lazy"><figcaption>An image drawn in full color beside the list, in a terminal such as Rex, Ghostty or kitty</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/preview-thumbs-light.jpg" width="900" height="468" alt="nnn previewing a folder of launch photos as a grid of thumbnails with their names, light theme" loading="lazy"><img class="th-dark" src="img/preview-thumbs-dark.jpg" width="900" height="468" alt="nnn previewing a folder of launch photos as a grid of thumbnails with their names, dark theme" loading="lazy"><figcaption>A folder of photos shows as thumbnails sized to fill the pane</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-folder-light.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, light theme" loading="lazy"><img class="th-dark" src="img/preview-folder-dark.png" width="900" height="468" alt="nnn previewing a folder: folders first in bold, then files, dark theme" loading="lazy"><figcaption>A folder: folders first in bold, then files</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-archive-light.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, light theme" loading="lazy"><img class="th-dark" src="img/preview-archive-dark.png" width="900" height="468" alt="nnn previewing a tar.gz archive with the names inside, dark theme" loading="lazy"><figcaption>An archive lists what is inside</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-sqlite-light.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, light theme" loading="lazy"><img class="th-dark" src="img/preview-sqlite-dark.png" width="900" height="468" alt="nnn previewing a SQLite database with its table, columns and rows, dark theme" loading="lazy"><figcaption>A database shows its table, columns and rows</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/preview-audio-light.png" width="900" height="468" alt="nnn previewing an mp3 file with its format, tags and bit rate, light theme" loading="lazy"><img class="th-dark" src="img/preview-audio-dark.png" width="900" height="468" alt="nnn previewing an mp3 file with its format, tags and bit rate, dark theme" loading="lazy"><figcaption>Audio shows its tags, duration and bit rate</figcaption></figure>
 </div></div>
 
-## Richer listings {#listings}
+## Richer Listings {#listings}
 
 - A [detail view](man.html#display) with compact dates, young entries marked and a size column that fits its content.
 - <kbd>D</kbd> sizes folders on demand, and <kbd>t</kbd> picks the [sort key](man.html#sorting).
@@ -88,8 +86,6 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 | `amazebb/preview-tui` | native Ghostty and Rex splits with image, RAW and EXIF previews |
 | `amazebb/chksum`, `amazebb/fzgit`, `amazebb/ip` | checksums, git log search, IP details |
 
-<figure class="shot"><img class="th-light" src="img/plug-ptui-light.jpg" width="1400" height="640" alt="nnn with a native Rex split showing a photo and its EXIF caption, light theme" loading="lazy"><img class="th-dark" src="img/plug-ptui-dark.jpg" width="1400" height="640" alt="nnn with a native Rex split showing a photo and its EXIF caption, dark theme" loading="lazy"><figcaption>Here is an example in Rex: preview-tui opens the preview in a native split, with an EXIF caption under images</figcaption></figure>
-
-## Keys and options {#more}
+## Keys and Options {#more}
 
 The new and changed keys, flags and environment variables are listed on the [changes page](changes.html). To install, see [install](install.html). For what nnn already does, see [features](features.html).

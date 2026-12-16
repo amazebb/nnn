@@ -1,5 +1,5 @@
 ---
-title: nnn features
+title: nnn
 description: What upstream nnn already does, all kept in the n3 fork.
 intro: The upstream feature set at a glance. The fork keeps all of it, and [adds its own changes](changes.html) on top.
 ---

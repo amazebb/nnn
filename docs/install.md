@@ -32,7 +32,7 @@ Apart from the compiler tools, the ncurses headers and the font, all of it is st
 
 {{table ../FORK.md#requirements}}
 
-## Make targets {#make-targets}
+## Make Targets {#make-targets}
 
 {{table ../FORK.md#make-targets}}
 
