@@ -64,6 +64,7 @@ enum action {
 	SEL_CDLAST,
 	SEL_CDROOT,
 	SEL_CDGITROOT,
+	SEL_CDPATH,
 	SEL_BMOPEN,
 	SEL_REMOTE,
 	SEL_CYCLE,
@@ -182,6 +183,8 @@ static struct key bindings[] = {
 	{ CONTROL('Y'),   SEL_YOUNG },
 	/* HOME */
 	{ '~',            SEL_CDHOME },
+	/* Go to a typed or pasted path */
+	{ ':',            SEL_CDPATH },
 	/* Initial directory */
 	{ '@',            SEL_CDBEGIN },
 	/* Last visited dir */

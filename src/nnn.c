@@ -3384,10 +3384,15 @@ static const char * const sipsexts[] = {"pdf", "heic", "heif", "bmp"}; /* Made i
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
 
+static bool has_image_ext(const char *path)
+{
+	return HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts)
+	       || HAS_EXT(path, sipsexts) || HAS_EXT(path, videoexts);
+}
+
 static bool is_image(const char *path)
 {
-	return isatty(STDOUT_FILENO) && (HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts)
-					 || HAS_EXT(path, sipsexts) || HAS_EXT(path, videoexts));
+	return isatty(STDOUT_FILENO) && has_image_ext(path);
 }
 
 /*
@@ -3413,8 +3418,7 @@ static bool is_image(const char *path)
 /* A folder entry shown as a thumbnail: as is_image(), but no PDF */
 static bool is_thumb(const char *name)
 {
-	return HAS_EXT(name, imgexts) || HAS_EXT(name, rawexts) || HAS_EXT(name, videoexts)
-	       || (HAS_EXT(name, sipsexts) && strcasecmp(strrchr(name, '.'), ".pdf"));
+	return has_image_ext(name) && strcasecmp(strrchr(name, '.'), ".pdf");
 }
 
 /* How chafa gets at a file, for the script */
@@ -5136,6 +5140,7 @@ static int filterentries(char *path, char *lastname)
 				case ',': // fallthrough /* Mark CWD */
 				case '-': // fallthrough /* Visit last visited dir */
 				case '.': // fallthrough /* Show hidden files */
+				case ':': // fallthrough /* Go to a typed path */
 				case ';': // fallthrough /* Run plugin key */
 				case '=': // fallthrough /* Launch app */
 				case '>': // fallthrough /* Export file list */
@@ -8584,6 +8589,7 @@ static void show_help(const char *path)
 	"9G ^E  End%21J  Jump to entry/offset\n"
 	"9b ^/  Select bookmark%05B (,)  Book(mark)\n"
 	"b^y  Next young%13^J  Toggle auto-advance on open\n"
+	"c:  Go to a typed path\n"
 	"0\n"
 	"1CONTEXTS & QUIT\n"
 	"a1-8  Context%11(Sh)Tab  Cycle/new context\n"
@@ -9136,6 +9142,42 @@ static bool prompt_run(void)
 	}
 
 	return ret;
+}
+
+/*
+ * Prompt for a folder into newpath: pasted quotes and backslashes are removed and a file gives
+ * the folder holding it. NULL if nothing was typed, or the path is too long.
+ */
+static char *read_cdpath(char *path, char *newpath)
+{
+	char *p = xreadline(NULL, "cd: "), *dst, *full;
+	struct stat sb;
+
+	while (*p == ' ')
+		++p;
+
+	size_t len = xstrlen(p);
+
+	while (len && p[len - 1] == ' ')
+		p[--len] = '\0';
+	if (len > 1 && (*p == '"' || *p == '\'') && p[len - 1] == *p) {
+		p[len - 1] = '\0';
+		++p;
+	}
+	dst = p;
+	for (const char *src = p; (*dst = *src); ++src, ++dst)
+		if (*src == '\\' && src[1])
+			*dst = *++src;
+	if (!*p)
+		return NULL;
+
+	full = abspath(strcmp(p, "~") ? p : home, path, NULL); /* abspath() only knows "~/" */
+	if (!full)
+		return NULL;
+	xstrsncpy(newpath, full, PATH_MAX);
+	free(full);
+
+	return !stat(newpath, &sb) && !S_ISDIR(sb.st_mode) ? xdirname(newpath) : newpath;
 }
 
 static bool handle_cmd(enum action sel, char *path, char *newpath)
@@ -10813,19 +10855,16 @@ static int pentcmp(const void *va, const void *vb)
 /* A name centred in a thumbnail cell, cut to its width */
 static void thumb_name(int y, int x, const char *name, int width)
 {
-	wchar_t w[NAME_MAX + 1];
-	size_t len = mbstowcs(w, name, NAME_MAX);
+#ifndef NOLC
+	wchar_t *w = unescape(name, width);
+	int cols = wcswidth(w, wcslen(w));
 
-	if (len == (size_t)-1)
-		return;
-	w[len] = L'\0';
+	mvaddwstr(y, x + MAX(width - cols, 0) / 2, w);
+#else
+	char *c = unescape(name, width + 1);
 
-	int cols;
-
-	while (len && ((cols = wcswidth(w, len)) < 0 || cols > width))
-		--len;
-	if (len)
-		mvaddnwstr(y, x + (width - cols) / 2, w, len);
+	mvaddstr(y, x + (width - (int)xstrlen(c)) / 2, c);
+#endif
 }
 
 static void thumbs_reset(void)
@@ -12200,12 +12239,20 @@ nochange:
 		case SEL_CDBEGIN: // fallthrough
 		case SEL_CDLAST: // fallthrough
 		case SEL_CDROOT: // fallthrough
-		case SEL_CDGITROOT:
-			dir = (sel == SEL_CDHOME) ? home
+		case SEL_CDGITROOT: // fallthrough
+		case SEL_CDPATH:
+			dir = (sel == SEL_CDPATH) ? read_cdpath(path, newpath)
+				: (sel == SEL_CDHOME) ? home
 				: ((sel == SEL_CDBEGIN) ? ipath
 				: ((sel == SEL_CDLAST) ? lastdir
 				: ((sel == SEL_CDGITROOT) ? get_git_root(path, newpath)
 				: "/" /* SEL_CDROOT */)));
+
+			if (sel == SEL_CDPATH && !dir) { /* Cancelled */
+				if (cfg.filtermode)
+					presel = FILTER;
+				goto nochange;
+			}
 
 			if (!dir || !*dir) {
 				printwait(messages[sel == SEL_CDGITROOT ? MSG_NO_GITROOT : MSG_NOT_SET], &presel);
@@ -12214,7 +12261,7 @@ nochange:
 
 			g_state.selbm = 0;
 			if (strcmp(path, dir) == 0) {
-				if (dir == ipath) {
+				if (dir == ipath || sel == SEL_CDPATH) {
 					if (cfg.filtermode)
 						presel = FILTER;
 					goto nochange;

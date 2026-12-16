@@ -77,6 +77,9 @@ _______________ + _______________________________________________________
  `              | Go to /
  ^              | Go to the git root (HOME for dotfiles, if ~/.dotfiles
                 | exists); press again to go back to the last directory
+ :              | Prompt for a path and go there; \fB~\fR and relative
+                | paths work, pasted quotes and backslashes are
+                | removed, and a file goes to its folder
  @              | Go to the directory nnn was started in
  -              | Go to the last visited directory
  ^J             | Toggle auto-advance to the next entry after opening
@@ -512,6 +515,7 @@ ____ + ________________________
  .   | Show hidden files
  ;   | List the plugins; a key runs one
  =   | Launch a GUI application
+ :   | Go to a typed path
  >   | Export file list
  @   | Visit start dir
  ]   | Show command prompt
@@ -862,6 +866,7 @@ _______________ + ________________________________ + _________________
  Hidden files   | . shows the new state            | \fBKEYBINDS\fR
  Listed types   | F lists only files or folders    | \fBKEYBINDS\fR
  Git root       | ^ goes to the work tree root     | \fBKEYBINDS\fR
+ Go to path     | : prompts for a path             | \fBKEYBINDS\fR
  Status toggle  | H hides or shows the status line | \fBKEYBINDS\fR
  Focus          | Reload on switching back to nnn  | \fBGIT STATUS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
@@ -885,9 +890,6 @@ Plugins added by the fork live in the \fBplugins\fR folder of the repository nex
 \fBinstall-plugins.sh\fR copies the ones in use to \fB~/.config/nnn/plugins\fR (\fB-c\fR empties the folder first). Bind them to keys with \fBNNN_PLUG\fR:
 .br
 - \fBamazebb/z\fR jumps to a directory picked in \fBfzf\fR from the zoxide list
-.br
-- \fBamazebb/cd\fR asks for a path and goes there: \fB~\fR and relative paths work, pasted quotes and backslashes are
-removed, and a file goes to its folder
 .br
 - \fBamazebb/finder\fR jumps to a Finder sidebar favorite or a mounted volume picked in \fBfzf\fR (macOS)
 .br

@@ -81,7 +81,6 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 | Plugin | Does |
 | --- | --- |
 | `amazebb/z` | jumps to a directory from your zoxide list |
-| `amazebb/cd` | goes to a typed or pasted path |
 | `amazebb/finder` | jumps to a Finder sidebar favorite or a mounted volume (macOS) |
 | `amazebb/ql` | opens the hovered file in Quick Look (macOS) |
 | `amazebb/preview-tui` | native Ghostty and Rex splits with image, RAW and EXIF previews |
