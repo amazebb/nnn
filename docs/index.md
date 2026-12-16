@@ -36,7 +36,7 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | File | Shown as |
 | --- | --- |
 | Images: PNG, JPEG, GIF, WebP, TIFF | pixels in kitty, Ghostty, WezTerm and Rex, colored blocks elsewhere, drawn by `chafa` |
-| Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool` or `sips` (PDF, HEIC and BMP on macOS) |
+| Camera RAW, PDF, HEIC, BMP | the embedded or first-page image, through `exiftool`, `pdftoppm` or `sips` (HEIC and BMP on macOS) |
 | Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
 | Other binaries | size, type from `file` and a hex dump |

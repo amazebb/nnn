@@ -3399,18 +3399,20 @@ static bool is_image(const char *path)
  * $1 folder to make, $2 count, then a kind and a file for each image, then chafa and its
  * options. Kinds: i chafa reads it (linked, never written through: one that is empty is
  * treated as unreadable), r RAW (the embedded preview), v video (a frame 3 s in, else the
- * first), else sips. In a grid, a file with no JPEG gets a transparent pixel to keep its cell.
+ * first), else pdftoppm (PDF, as cropped) and then sips. In a grid, a file with no JPEG gets a
+ * transparent pixel to keep its cell.
  */
 #define CONV_SCRIPT "d=$1 c=$2 n=$2 i=1000; shift 2; mkdir -m 700 \"$d\" || exit 1; " \
 	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n - 1)) i=$((i + 1)); shift 2; t=$d/$i.jpg; " \
 	"case $m in " \
 	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\"; continue; };; " \
-	"r) exiftool -b -PreviewImage \"$f\" >\"$t\" 2>/dev/null; " \
-	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\" 2>/dev/null;; " \
+	"r) exiftool -b -PreviewImage \"$f\" >\"$t\"; " \
+	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\";; " \
 	"v) for s in 3 0; do [ -s \"$t\" ] || " \
-	"ffmpeg -v error -y -ss $s -i \"$f\" -frames:v 1 -update 1 -vf scale=1920:-2 \"$t\" </dev/null 2>/dev/null; done;; " \
+	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 -update 1 -vf scale=1920:-2 \"$t\"; done;; " \
+	"s) pdftoppm -cropbox -singlefile -jpeg -scale-to 1920 \"$f\" \"$d/$i\";; " \
 	"esac; " \
-	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >/dev/null 2>&1; " \
+	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >&2; " \
 	"[ -s \"$t\" ] || [ $c = 1 ] || printf 'GIF89a\\1\\0\\1\\0\\200\\0\\0\\0\\0\\0\\0\\0\\0" \
 	"!\\371\\4\\1\\0\\0\\0\\0,\\0\\0\\0\\0\\1\\0\\1\\0\\0\\2\\2D\\1\\0;' >\"$t\"; done; " \
 	"\"$@\" \"$d\"/*; r=$?; rm -rf \"$d\"; exit $r"
