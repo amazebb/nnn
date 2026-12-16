@@ -8758,7 +8758,8 @@ static void show_help(const char *path)
 
 	/* less would show the temp file path in its prompt; give it a plain one instead */
 	if (isless)
-		spawn(pager, "-R", "-PHelp\\: [/] Search [q] Close", g_tmpfpath, F_CLI | F_TTY);
+		spawn(pager, "-R", "-PHelp\\: lines %lt-%lb of %L ?e(end):(more below). [/] Search [q] Close",
+		      g_tmpfpath, F_CLI | F_TTY);
 	else
 		spawn(pager, g_tmpfpath, NULL, NULL, F_CLI | F_TTY);
 	unlink(g_tmpfpath);
