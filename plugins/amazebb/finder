@@ -42,21 +42,23 @@ out=$({
 	esac
 	printf '%s\t%s\t%s\n' "$name" "$short" "$d"
 done | fzf --no-height --delimiter='\t' --with-nth=1 --no-sort --preview='CLICOLOR_FORCE=1 ls -AGp -- {3}' --border --border-label=' Finder Favorites ' \
-	--prompt='Favorite> ' --input-border --input-label=' ^T Show Paths  ^E Eject ' --expect=ctrl-e \
+	--prompt='Favorite> ' --input-border --input-label=' ^T Show Paths  ^E Eject ' \
 	--list-border --bind='focus:transform-list-label:printf " %s " {2}' \
 	--bind='ctrl-t:transform:[ "$FZF_WITH_NTH" = 2 ] &&
 		echo "change-with-nth(1)+change-input-label( ^T Show Paths  ^E Eject )" ||
-		echo "change-with-nth(2)+change-input-label( ^T Show Names  ^E Eject )"') || exit 0
-# The first line is the key that was pressed, empty for Enter
+		echo "change-with-nth(2)+change-input-label( ^T Show Names  ^E Eject )"' \
+	--bind='ctrl-e:transform:d={3}
+		[ "${d%/*}" = /Volumes ] && [ ! -L "$d" ] && echo "print(ctrl-e)+accept" ||
+		echo "change-list-label( only an external volume can be ejected )"') || exit 0
+# Ctrl+E puts its name on a line before the pick
 nl='
 '
-key=${out%%"$nl"*}
 dir=${out##*"$tab"}
+case $out in
+ctrl-e"$nl"*) ;;
+*) printf '0c%s' "$dir" >"$NNN_PIPE"; exit ;;
+esac
 
-[ "$key" = ctrl-e ] || { printf '0c%s' "$dir" >"$NNN_PIPE"; exit; }
-
-# Only a volume itself: not a folder on one, nor the link to the startup disk
-[ "${dir%/*}" = /Volumes ] && [ ! -L "$dir" ] || die 'Eject: only an external volume can be ejected'
 name=${dir##*/}
 
 # A volume cannot be ejected while a process is in it, and nnn is the one here
