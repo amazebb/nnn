@@ -3380,11 +3380,13 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 	"raf", "rw2", "rwl", "pef", "srw", "srf", "sr2", "3fr", "erf", "kdc", "mrw", "raw", "x3f",
 	"dcr", "iiq"};
 
-static const char * const sipsexts[] = {"pdf", "heic", "heif", "bmp"}; /* Made into a JPEG by sips */
+static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a JPEG by sips */
+static const char * const docexts[] = {"pdf", "epub"}; /* The first page, by mutool */
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
 
-static bool has_image_ext(const char *path)
+/* A folder entry shown as a thumbnail: as is_image(), but no documents */
+static bool is_thumb(const char *path)
 {
 	return HAS_EXT(path, imgexts) || HAS_EXT(path, rawexts)
 	       || HAS_EXT(path, sipsexts) || HAS_EXT(path, videoexts);
@@ -3392,42 +3394,36 @@ static bool has_image_ext(const char *path)
 
 static bool is_image(const char *path)
 {
-	return isatty(STDOUT_FILENO) && has_image_ext(path);
+	return isatty(STDOUT_FILENO) && (is_thumb(path) || HAS_EXT(path, docexts));
 }
 
 /*
  * $1 folder to make, $2 count, then a kind and a file for each image, then chafa and its
  * options. Kinds: i chafa reads it (linked, never written through: one that is empty is
  * treated as unreadable), r RAW (the embedded preview), v video (a frame 3 s in, else the
- * first), else pdftoppm (PDF, as cropped) and then sips. In a grid, a file with no JPEG gets a
+ * first), else mutool (PDF, EPUB), pdftoppm (PDF, as cropped) and then sips. In a grid, a file with no JPEG gets a
  * transparent pixel to keep its cell.
  */
-#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=1000; shift 2; mkdir -m 700 \"$d\" || exit 1; " \
+#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=1000; shift 2; e() { [ -s \"$t\" ]; }; mkdir -m 700 \"$d\" || exit; " \
 	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n - 1)) i=$((i + 1)); shift 2; t=$d/$i.jpg; " \
 	"case $m in " \
 	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\"; continue; };; " \
-	"r) exiftool -b -PreviewImage \"$f\" >\"$t\"; " \
-	"[ -s \"$t\" ] || exiftool -b -JpgFromRaw \"$f\" >\"$t\";; " \
-	"v) for s in 3 0; do [ -s \"$t\" ] || " \
-	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 -update 1 -vf scale=1920:-2 \"$t\"; done;; " \
-	"s) pdftoppm -cropbox -singlefile -jpeg -scale-to 1920 \"$f\" \"$d/$i\";; " \
+	"r) for s in PreviewImage JpgFromRaw; do e || exiftool -b -$s \"$f\" >\"$t\"; done;; " \
+	"v) for s in 3 0; do e || " \
+	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 -vf scale=1920:-2 \"$t\"; done;; " \
+	"s) mutool draw -r150 -F png -o \"$t\" \"$f\" 1; " \
+	"e || pdftoppm -cropbox -singlefile -jpeg -scale-to 1920 \"$f\" \"$d/$i\";; " \
 	"esac; " \
-	"[ -s \"$t\" ] || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >&2; " \
-	"[ -s \"$t\" ] || [ $c = 1 ] || printf 'GIF89a\\1\\0\\1\\0\\200\\0\\0\\0\\0\\0\\0\\0\\0" \
+	"e || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >&2; " \
+	"e || [ $c = 1 ] || printf 'GIF89a\\1\\0\\1\\0\\200\\0\\0\\0\\0\\0\\0\\0\\0" \
 	"!\\371\\4\\1\\0\\0\\0\\0,\\0\\0\\0\\0\\1\\0\\1\\0\\0\\2\\2D\\1\\0;' >\"$t\"; done; " \
 	"\"$@\" \"$d\"/*; r=$?; rm -rf \"$d\"; exit $r"
-
-/* A folder entry shown as a thumbnail: as is_image(), but no PDF */
-static bool is_thumb(const char *name)
-{
-	return has_image_ext(name) && strcasecmp(strrchr(name, '.'), ".pdf");
-}
 
 /* How chafa gets at a file, for the script */
 static char *img_kind(const char *path)
 {
 	return HAS_EXT(path, rawexts) ? "r" : HAS_EXT(path, videoexts) ? "v"
-	       : HAS_EXT(path, sipsexts) ? "s" : "i";
+	       : HAS_EXT(path, imgexts) ? "i" : "s";
 }
 
 /* Run argv with stdout on a pipe (its read end is returned, -1 on failure), stdin and stderr empty */

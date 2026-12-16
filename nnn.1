@@ -927,8 +927,8 @@ does not need: the listing on screen plus one (\fBNNN_LISTCOLS\fR, set for plugi
 \fBP\fR shows the hovered file next to the listing. Images and videos are drawn with \fBchafa\fR, as pixels in
 kitty, Ghostty, WezTerm and Rex, else as colored block characters (256 colors where the terminal has no
 truecolor). PNG, JPEG, GIF (first frame), WebP and TIFF are read directly. Camera RAW files show the JPEG
-inside them, by \fBexiftool\fR, else \fBsips\fR. A PDF shows its first page as cropped, by \fBpdftoppm\fR from
-poppler, else \fBsips\fR on macOS. HEIC and BMP files need \fBsips\fR (macOS). A video shows a frame, by
+inside them, by \fBexiftool\fR, else \fBsips\fR. A PDF or an EPUB shows its first page, by \fBmutool\fR from
+MuPDF. Without it a PDF is drawn by \fBpdftoppm\fR from poppler, else by \fBsips\fR on macOS. HEIC and BMP files need \fBsips\fR (macOS). A video shows a frame, by
 \fBffmpeg\fR.
 \fB[no preview]\fR means the conversion failed.
 .Pp
@@ -944,7 +944,7 @@ or 16 to a row as the pane is wide.
 .Pp
 A folder is listed with its folders first (bold, ending in /), then its files, in the name order of the listing; hidden entries are italic and dim. \fB+N more\fR ends a list that does not fit.
 .Pp
-If images (videos included, PDF not) are at least a quarter of a folder's entries, its first ones are shown
+If images (videos included, PDF and EPUB not) are at least a quarter of a folder's entries, its first ones are shown
 as a grid of thumbnails, each with its name below it. They are as large as the pane allows, and the pane
 size sets their number. At most 16 are RAW, HEIC, BMP or video files, which are converted first. After a
 blank line the other files, then the images that did not fit, are listed in up to half the pane.
