@@ -47,6 +47,9 @@ nnn_use_selection() {
 
     if [ "$NNN_PREFER_SELECTION" -eq 1 ]; then
         return 0
+    elif [ "$NNN_PREFER_SELECTION" -eq 2 ]; then
+        # nnn already asked and the answer was the current directory
+        return 1
     else
         [ -n "$1" ] && printf "%s " "$1"
         printf "(s)election/(c)urrent? [default=c] "

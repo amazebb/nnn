@@ -20,6 +20,7 @@ dest=${1:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/plugins}
 # the upstream .npreview (ours is plugins/amazebb/npreview, installed as .npreview) and .iconlookup (only with NNN_ICONLOOKUP, which we leave off).
 keep='
 .nmv
+.nnn-plugin-helper
 .pluglist
 README.md
 getplugs

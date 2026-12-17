@@ -880,6 +880,7 @@ static char * const utils[] = {
 #define MSG_NOT_FOUND    45
 #define MSG_CUR_SEL_S    46
 #define MSG_NO_GITROOT   47
+#define MSG_ALL_SEL      48
 
 static const char * const messages[] = {
 	"",
@@ -930,6 +931,7 @@ static const char * const messages[] = {
 	"command not found",
 	"'c'urrent/['s'el]?",
 	"not in a git repo",
+	"'a'll/['s'el]?",
 };
 
 /* Supported configuration environment variables */
@@ -1875,7 +1877,7 @@ static char sortprompt[100]; /* Sort choices; the current one is the default */
 static bool is_choice_prompt(const char *prompt)
 {
 	static const uchar_t ids[] = {
-		MSG_CP_MV_AS, MSG_CUR_SEL_OPTS, MSG_CUR_SEL_S, MSG_NEW_OPTS, MSG_CLI_MODE,
+		MSG_CP_MV_AS, MSG_CUR_SEL_OPTS, MSG_CUR_SEL_S, MSG_ALL_SEL, MSG_NEW_OPTS, MSG_CLI_MODE,
 		MSG_SSN_OPTS, MSG_REMOTE_OPTS, MSG_ARCHIVE_OPTS
 	};
 
@@ -2059,8 +2061,8 @@ static bool isselfileempty(void)
 	return (stat(selpath, &sb) == -1) || (!sb.st_size);
 }
 
-/* defsel makes Sel the option Enter picks */
-static int get_cur_or_sel(bool defsel)
+/* msg is the prompt. Enter picks Sel unless it is MSG_CUR_SEL_OPTS. All (MSG_ALL_SEL) is the directory, like Cur */
+static int get_cur_or_sel(uchar_t msg)
 {
 	bool sel = (selbufpos || !isselfileempty());
 
@@ -2072,10 +2074,12 @@ static int get_cur_or_sel(bool defsel)
 		if (cfg.prefersel && selbufpos)
 			return 's';
 
-		int choice = get_input(messages[defsel ? MSG_CUR_SEL_S : MSG_CUR_SEL_OPTS]);
+		int choice = get_input(messages[msg]);
 
-		if (choice == '\r' && defsel)
+		if (choice == '\r' && msg != MSG_CUR_SEL_OPTS)
 			choice = 's';
+		else if (choice == 'a' && msg == MSG_ALL_SEL)
+			choice = 'c';
 
 		return ((choice == 'c' || choice == 's') ? choice : 0);
 	}
@@ -3942,7 +3946,7 @@ static bool cpmvrm_selection(enum action sel, char *path)
 }
 
 #ifndef NOBATCH
-static bool batch_rename(void)
+static bool batch_rename(int scope)
 {
 	int fd1, fd2;
 	uint_t count = 0, lines = 0;
@@ -3952,12 +3956,7 @@ static bool batch_rename(void)
 					     "tr '\n' '\\0' | xargs -0 -n2 sh -c 'mv -i -- \"$0\" \"$@\" <"
 					     " /dev/tty'";
 	char buf[sizeof(batchrenamecmd) + (PATH_MAX << 1)];
-	int i = get_cur_or_sel(FALSE);
-
-	if (!i)
-		return ret;
-
-	if (i == 'c') { /* Rename entries in current dir */
+	if (scope == 'c') { /* Rename entries in current dir */
 		selbufpos = 0;
 		dir = TRUE;
 	}
@@ -3976,7 +3975,7 @@ static bool batch_rename(void)
 	}
 
 	if (dir)
-		for (i = 0; i < ndents; ++i)
+		for (int i = 0; i < ndents; ++i)
 			appendfpath(pdents[i].name, NAME_MAX);
 
 	seltofile(fd1, &count, NEWLINE);
@@ -5877,7 +5876,7 @@ static int xlink(char *prefix, char *path, char *curfname, char *buf, int type)
 	int (*link_fn)(const char *, const char *) = NULL;
 	char lnpath[PATH_MAX];
 
-	choice = get_cur_or_sel(FALSE);
+	choice = get_cur_or_sel(MSG_CUR_SEL_OPTS);
 	if (!choice)
 		return -1;
 
@@ -12547,15 +12546,24 @@ nochange:
 				refresh = TRUE;
 				break;
 			case SEL_RENAMEMUL:
+			{
+				int pick = get_cur_or_sel(MSG_ALL_SEL);
+
+				if (!pick) {
+					cancelled();
+					goto nochange;
+				}
+
 				endselection(TRUE);
 				setenv("NNN_INCLUDE_HIDDEN", xitoa(cfg.showhidden), 1);
-				setenv("NNN_PREFER_SELECTION", xitoa(cfg.prefersel), 1);
+				/* 1: rename the selection, 2: the current directory (the plugin must not ask) */
+				setenv("NNN_PREFER_SELECTION", pick == 's' ? "1" : "2", 1);
 				setenv("NNN_LIST", listpath ? listroot : "", 1);
 
 				if (!(getutil(utils[UTIL_BASH])
 				      && plugscript(utils[UTIL_NMV], F_CLI))
 #ifndef NOBATCH
-				    && (!getutil(SED) || !batch_rename())
+				    && (!getutil(SED) || !batch_rename(pick))
 #endif
 				) {
 #ifndef NOBATCH
@@ -12578,6 +12586,7 @@ nochange:
 				clearselection();
 				refresh = TRUE;
 				break;
+			}
 			case SEL_HELP:
 				show_help(path); // fallthrough
 			case SEL_AUTONEXT:
@@ -12734,7 +12743,7 @@ nochange:
 		case SEL_RM_RF:
 		{
 			if ((sel == SEL_TRASH) || (sel == SEL_RM_RF)) {
-				r = get_cur_or_sel(FALSE);
+				r = get_cur_or_sel(MSG_CUR_SEL_OPTS);
 				if (!r) {
 					goto statusbar_nochange;
 				}
@@ -12799,7 +12808,7 @@ nochange:
 
 			switch (sel) {
 			case SEL_ARCHIVE:
-				r = get_cur_or_sel(TRUE);
+				r = get_cur_or_sel(MSG_CUR_SEL_S);
 				if (!r) {
 					goto statusbar_nochange;
 				}
