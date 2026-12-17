@@ -6359,17 +6359,19 @@ static void print_icon(const struct entry *ent, const int attrs, bool sel)
 	else if (attrs)
 		attron(attrs);
 	addstr(icon.icon);
+	/* A wide glyph spills into the padding: kitty draws that half with the padding cell's
+	 * attributes, so the padding keeps the glyph's (dim for ignored entries) */
+	bool cap = sel && pill; /* The leading cap replaces the last padding cell */
+	addnstr(ICON_PADDING_RIGHT, ICON_PADDING_RIGHT_LEN - cap);
 	if (icon.color)
 		attroff(COLOR_PAIR(C_SIZ + 1 + icon.color));
 	else if (attrs)
 		attroff(attrs);
-	if (sel && pill) { /* Leading cap replaces the last padding cell, in the highlight's color */
-		addnstr(ICON_PADDING_RIGHT, ICON_PADDING_RIGHT_LEN - 1);
+	if (cap) { /* In the highlight's color */
 		attron(attrs);
 		addstr(PILL_L);
 		attroff(attrs);
-	} else
-		addstr(ICON_PADDING_RIGHT);
+	}
 }
 #endif
 
