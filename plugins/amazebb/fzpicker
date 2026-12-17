@@ -13,7 +13,7 @@ else
 	list() { find . \( -name '.?*' -prune \) -o -type f -print | sed 's|^\./||'; }
 fi
 
-out=$(list | fzf --no-height --expect=ctrl-o --header='Enter: go to folder, Ctrl+O: open') || exit 0
+out=$(list | fzf --no-height --expect=ctrl-o --header='RET: go to folder  ^O: open') || exit 0
 key=$(printf '%s\n' "$out" | sed -n 1p)
 file=$(printf '%s\n' "$out" | sed -n 2p)
 [ -n "$file" ] || exit 0
