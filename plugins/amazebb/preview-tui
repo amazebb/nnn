@@ -117,7 +117,7 @@ ENVVARS=(
     "NNN_PREVIEWHEIGHT=${NNN_PREVIEWHEIGHT:-1080}"           # height of generated preview images
     "NNN_PREVIEWDIR=${NNN_PREVIEWDIR:-$TMPDIR/nnn/previews}" # location of generated preview images
     "NNN_PREVIEWIMGPROG=${NNN_PREVIEWIMGPROG:-}"             # command used to preview images
-    "NNN_IMGVIEWER=${NNN_IMGVIEWER:-chafa}"                  # Ghostty/Rex image viewer: chafa (default) or viu
+    "NNN_IMGVIEWER=${NNN_IMGVIEWER:-viu}"                    # Ghostty/Rex image viewer: viu (default) or chafa
     "NNN_PREVIEWEXIF=${NNN_PREVIEWEXIF:-1}"                  # Ghostty/Rex: print an EXIF caption under images (0 disables)
     "NNN_PREVIEWVIDEO=${NNN_PREVIEWVIDEO:-}"                 # mpv backend used to preview video
     "NNN_PREVIEWBG=${NNN_PREVIEWBG:-}"                       # Rex: preview background as light,dark (#rrggbb)
@@ -148,6 +148,19 @@ trap '' PIPE
 # --- Helpers ---------------------------------------------------------------
 
 exists() { type "$1" >/dev/null 2>&1; }
+
+# Preview share of the split in ratio (percent): side by side it fits the nnn listing and the
+# preview gets the rest (25-80%); a listing wider than the pane keeps NNN_SPLITSIZE
+split_ratio() {
+    ratio=$NNN_SPLITSIZE
+    if [ "$NNN_SPLIT" != "h" ] && [ "${NNN_SPLITFIT:-1}" != 0 ] && [ "${NNN_LISTCOLS:-0}" -gt 0 ] && [ "${NNN_COLS:-0}" -gt 0 ] 2>/dev/null; then
+        if [ "$NNN_LISTCOLS" -lt "$NNN_COLS" ]; then
+            ratio=$((100 - (NNN_LISTCOLS * 100 + NNN_COLS - 1) / NNN_COLS))
+            [ "$ratio" -lt 25 ] && ratio=25
+            [ "$ratio" -gt 80 ] && ratio=80
+        fi
+    fi
+}
 
 # ghostty and rex speak the kitty graphics protocol and share the viewers
 kitty_gfx() { [ "$NNN_TERMINAL" = ghostty ] || [ "$NNN_TERMINAL" = rex ]; }
@@ -229,8 +242,9 @@ start_preview() {
     kitty) # Setting the layout for the new window. It will be restored after the script ends.
         ENVVARS=("${ENVVARS[@]/#/--env=}")
         kitty @ goto-layout splits
+        split_ratio
         # Trying to use kitty's integrated window management as the split window.
-        kitty @ launch --no-response --title "amazebb/preview-tui" --keep-focus \
+        kitty @ launch --no-response --title "amazebb/preview-tui" --keep-focus --bias="$ratio" \
             --cwd "$PWD" "${ENVVARS[@]}" --location "${NNN_SPLIT}split" "$SELF" "$1"
         ;;
     wezterm)
@@ -283,16 +297,7 @@ EOF
     rex)
         # Native Rex split next to nnn's block; closed later by block id only.
         if [ "$NNN_SPLIT" = "h" ]; then rdir="below"; else rdir="right"; fi
-        ratio=$NNN_SPLITSIZE
-        # Side by side: size the split to the nnn listing, the preview gets the rest (25-80%)
-        if [ "$rdir" = right ] && [ "${NNN_SPLITFIT:-1}" != 0 ] && [ "${NNN_LISTCOLS:-0}" -gt 0 ] && [ "${NNN_COLS:-0}" -gt 0 ] 2>/dev/null; then
-            # nnn keeps NNN_LISTCOLS columns, the preview the rest; a listing wider than the pane keeps NNN_SPLITSIZE
-            if [ "$NNN_LISTCOLS" -lt "$NNN_COLS" ]; then
-                ratio=$((100 - (NNN_LISTCOLS * 100 + NNN_COLS - 1) / NNN_COLS))
-                [ "$ratio" -lt 25 ] && ratio=25
-                [ "$ratio" -gt 80 ] && ratio=80
-            fi
-        fi
+        split_ratio
         rexid="${REX_PREVIEW_BLOCKID:-$TMPDIR/n3-preview-tui-rexid.$NNN_PARENT}"
         rex split ${REX_SESSION:+-s "$REX_SESSION"} -b "$REX_BLOCK" --split="$rdir" \
             --ratio="$ratio" --focus=false --shell=none --json -c "$PWD" \
@@ -673,7 +678,8 @@ img_chafa() {
     fi
 }
 
-# Fit the image in the pane with viu (contain)
+# Fit the image in the pane with viu (contain). Given both -w and -h viu stretches kitty
+# graphics, so pick one from the image's aspect ratio.
 img_viu() {
     pane_size
     iw=0 ih=0
@@ -697,9 +703,9 @@ img_viu() {
     fi
 }
 
-# chafa or viu per NNN_IMGVIEWER, the other as fallback; fails if neither exists
+# viu (default) or chafa per NNN_IMGVIEWER, the other as fallback; fails if neither exists
 img_fit() {
-    if [ "$NNN_IMGVIEWER" = "viu" ] && exists viu; then
+    if [ "$NNN_IMGVIEWER" != "chafa" ] && exists viu; then
         img_viu "$1"
     elif exists chafa; then
         img_chafa "$1"
@@ -714,9 +720,11 @@ image_preview() {
     clear
     exec >/dev/tty
     if [ "$NNN_TERMINAL" = "kitty" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|icat) ]]; then
-        kitty +kitten icat --silent --scale-up --place "$1"x"$2"@0x0 --transfer-mode=stream --stdin=no "$3" &
+        exif_caption "$EXIFSRC" # icat is placed above the caption rows
+        kitty +kitten icat --silent --scale-up --place "$1x$(($2 - CAPROWS))@0x0" --transfer-mode=stream --stdin=no "$3" &
     elif [ "$NNN_TERMINAL" = "tmux" ] && [[ -n "$KITTY_LISTEN_ON" ]] && [[ "$NNN_PREVIEWIMGPROG" == +(|icat) ]]; then
-        kitty +kitten icat --silent --scale-up --place "$(($1 - 1))x$(($2 - 1))"@0x0 --transfer-mode=memory --stdin=no "$3" &
+        exif_caption "$EXIFSRC"
+        kitty +kitten icat --silent --scale-up --place "$(($1 - 1))x$(($2 - 1 - CAPROWS))@0x0" --transfer-mode=memory --stdin=no "$3" &
     elif [ "$NNN_TERMINAL" = "wezterm" ] && [[ "$NNN_PREVIEWIMGPROG" == +(|imgcat) ]]; then
         wezterm imgcat "$3" &
     elif exists ueberzug && [[ "$NNN_PREVIEWIMGPROG" == +(|ueberzug) ]]; then
