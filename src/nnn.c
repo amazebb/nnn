@@ -12523,6 +12523,7 @@ nochange:
 				if (r == sort_curkey() && r != 'v') /* The current key again reverses its direction */
 					r = 'r'; /* Only resorts: no reload for d and a */
 				r = set_sort_flags(r);
+				fitcount = -1; /* Leaving or entering disk usage changes the sizes shown */
 				sortagain = TRUE; /* Stay at the prompt until Esc */
 			}
 
