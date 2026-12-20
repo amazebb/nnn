@@ -12515,8 +12515,8 @@ nochange:
 				continue;
 			default: /* SEL_SORT */
 				build_sortprompt();
-				r = get_input_in(sortprompt, "adestvn\r"); /* Other keys are ignored */
-				if (r == ESC || r == '\r') /* Enter keeps the current sort */
+				r = get_input_in(sortprompt, "adestvnq\r"); /* Other keys are ignored */
+				if (r == ESC || r == 'q' || r == '\r') /* Enter keeps the current sort */
 					goto statusbar_nochange;
 				if (r == 'n') /* The name pill is the old clear, which is not a key here */
 					r = 'c';
