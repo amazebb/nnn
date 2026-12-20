@@ -530,7 +530,7 @@ will always show the directories first, followed by the files. String
 order is always case-insensitive.
 .Pp
 The sort key can be set either with the \fB-T\fR program option, or
-interactively using \fBt\fR or \fB^T\fR. The following options are available:
+interactively using \fBt\fR. The following options are available:
 .Bl -tag -width 2n
 .It Ic a
 apparent disk usage, how large the file appears to be, can be bigger than actual
@@ -539,8 +539,6 @@ disk usage in sparse files.
 disk usage, amount of data taken on disk, a multiple of the block size.
 .It Ic e
 extension of the file.
-.It Ic r
-reverse the current order (not available with\~\fB-T\fR).
 .It Ic s
 size of file, amount of data stored in the file.
 .It Ic t
@@ -558,22 +556,21 @@ modified, last time the content of the file was changed (default).
 .It Ic v
 version, sorts by filename while treating digit characters numerically.
 For example: j1.png, j02.png, j3.png.
-.It Ic c
-clear, revert to filename order (not available with\~\fB-T\fR).
-.It Ic ^T
-cycle between filename/size/time order (not available with\~\fB-T\fR).
+.It Ic n
+name, revert to filename order (not available with\~\fB-T\fR).
 .El
 .Pp
-Choosing a sort key sets it; choosing it again does not toggle it off. \fBt\fR then \fBc\fR clears
-all sort keys and goes back to name order.
+Choosing a sort key sets it. \fBt\fR then \fBn\fR clears all sort keys and goes back to name order.
+The prompt stays open until \fBEsc\fR (or \fBEnter\fR), so several keys can follow one \fBt\fR.
+The current pill ends with an arrow for its direction (↑ ascending, ↓ descending),
+and choosing the current key again reverses it.
 .Pp
-The uppercase version of the option (except \fBr\fR) reverses the default order.
-By default, time and size sort keys are ordered in descending order, and
+By default, time, size and disk usage are ordered in descending order, and
 alphabetical fields are ordered in ascending order.
-For example, when using the \fBe\fR option, the entries will be ordered by
-extension, in ascending order.
-Using \fBE\fR would result in descending order of the extensions.
-This means that \fBe\fR followed by \fBr\fR is the same as \fBE\fR.
+.Pp
+The \fBt\fR prompt takes lowercase keys only. \fB-T\fR and \fBNNN_ORDER\fR take the same keys, and the
+uppercase version of a key reverses its default order. For example, \fB-T S\fR starts with the smallest
+files first and \fBNNN_ORDER='T:/tmp'\fR shows the oldest files first in \fI/tmp\fR.
 .Sh SELECTION
 .Nm
 allows file selection across directories and contexts!
@@ -775,7 +772,7 @@ A final \fBEsc\fR pill shows that \fBEsc\fR cancels.
 \fBLeft\fR and \fBRight\fR move the filled pill along the options and the \fBEsc\fR pill (wrapping around);
 \fBEnter\fR picks the filled one, and typing an option's key still works.
 At the sort (\fBt\fR) and time type (\fBT\fR) prompts the current choice is the filled pill. \fBEnter\fR keeps it
-(nothing changes); \fBClear\fR is the filled one when no sort is set.
+(nothing changes); \fBName\fR is the filled one when no sort is set.
 .Pp
 \fBEsc\fR cancels a prompt and returns to the main screen without a message, here and at the plugin (\fB;\fR),
 bookmark, sort and time type prompts. The same goes for cancelling (\fBEsc\fR or an empty name) the name of a new

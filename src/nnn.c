@@ -919,7 +919,7 @@ static const char * const messages[] = {
 	"['l's]/'o'pen/e'x'tract/'m'nt?",
 	"Keys:",
 	"invalid regex",
-	"'a'pparent/'d'isk/'e'xt/'r'ev/'s'ize/'t'ime/'v'er/'c'lear/'^T'?",
+	"'a'pparent/'d'isk/'e'xt/'s'ize/'t'ime/'v'er/'n'ame?",
 	"Unmount failed! Try lazy? [y/n]",
 	"First file (\')/char?",
 	"Remove tmp file? [y/n]",
@@ -1880,6 +1880,7 @@ static void printerr(int linenum)
 /* Prompts written as 'k'ey options separated by /, with the default in [] */
 static char timeprompt[40]; /* Time type choices; the current one is the default */
 static char sortprompt[100]; /* Sort choices; the current one is the default */
+static bool sortagain; /* Ask for the next sort key again once the list is redrawn (t stays open until Esc) */
 
 static bool is_choice_prompt(const char *prompt)
 {
@@ -1931,7 +1932,7 @@ static void printchoices(const char *spec, int sel)
 
 		/* Option width; one that no longer fits (with caps and gap) ends the line, as in the status bar */
 		for (const char *q = p; in_choice(q); ++q)
-			w += (*q != '\'');
+			w += (*q != '\'' && ((uchar_t)*q & 0xC0) != 0x80); /* Not the quotes or UTF-8 continuation bytes */
 		if (getcurx(stdscr) + w + PILL_EXTRA >= xcols)
 			break;
 
@@ -1941,6 +1942,13 @@ static void printchoices(const char *spec, int sel)
 			if (*p == '\'') {
 				key = !key;
 				key ? attron(A_UNDERLINE) : attroff(A_UNDERLINE);
+			} else if ((uchar_t)*p >= 0x80) { /* A UTF-8 character such as an arrow, drawn whole */
+				size_t n = 1;
+
+				while (((uchar_t)p[n] & 0xC0) == 0x80)
+					++n;
+				addnstr(p, (int)n);
+				p += n - 1;
 			} else
 				addch(key ? toupper((uchar_t)*p) : *p);
 		}
@@ -10341,14 +10349,6 @@ static int set_sort_flags(int r)
 		/* Ensure function pointers are in sync with cfg. */
 		entrycmpfn = cfg.reverse ? &reventrycmp : &entrycmp;
 		namecmpfn = cfg.version ? &xstrverscasecmp : &xstricmp;
-	} else if (r == CONTROL('T')) {
-		/* Cycling order: clear -> size -> time -> clear */
-		if (cfg.timeorder)
-			r = 's';
-		else if (cfg.sizeorder)
-			r = 'c';
-		else
-			r = 't';
 	}
 
 	switch (r) {
@@ -10427,20 +10427,32 @@ static int set_sort_flags(int r)
 	return r;
 }
 
-/* Sort choices as pills, the current sort ('c'lear when none is set) being the default */
+/* The key of the sort in effect, from the flags so that NNN_ORDER, -T and sessions show too */
+static char sort_curkey(void)
+{
+	return cfg.timeorder ? 't' : cfg.sizeorder ? 's' : cfg.extnorder ? 'e'
+	       : cfg.apparentsz ? 'a' : cfg.blkorder ? 'd' : cfg.version ? 'v' : 'c';
+}
+
+/* Sort choices as pills, the current sort ('n'ame when none is set) being the default */
 static void build_sortprompt(void)
 {
-	static const char keys[] = "aderstvc";
+	static const char keys[] = "adestvc";
 	static const char * const labels[] = {
-		"'a'pparent", "'d'isk", "'e'xt", "'r'ev", "'s'ize", "'t'ime", "'v'er", "'c'lear"
+		"'a'pparent", "'d'isk", "'e'xt", "'s'ize", "'t'ime", "'v'er", "'n'ame"
 	};
-	const char curkey = strchr(keys, cfgsort[cfg.curctx]) && cfgsort[cfg.curctx] ? (char)cfgsort[cfg.curctx] : 'c';
+	const char curkey = sort_curkey();
+	/* The current pill ends with an arrow, its actual direction (time, size and disk usage run descending unless reversed) */
+	const bool desc = (cfg.timeorder || cfg.sizeorder || cfg.blkorder) != (cfg.reverse != 0);
 	char *o = sortprompt;
 
-	for (size_t i = 0; i < ELEMENTS(labels); ++i)
-		o += snprintf(o, sizeof(sortprompt) - (size_t)(o - sortprompt), "%s%s%s/",
-			      keys[i] == curkey ? "[" : "", labels[i], keys[i] == curkey ? "]" : "");
-	xstrsncpy(o, "'^T'?", sizeof(sortprompt) - (size_t)(o - sortprompt));
+	for (size_t i = 0; i < ELEMENTS(labels); ++i) {
+		const bool now = keys[i] == curkey;
+
+		o += snprintf(o, sizeof(sortprompt) - (size_t)(o - sortprompt), "%s%s%s%s/",
+			      now ? "[" : "", labels[i], now ? (desc ? " \u2193" : " \u2191") : "", now ? "]" : "");
+	}
+	o[-1] = '?'; /* The last pill ends the spec */
 }
 
 static bool set_time_type(int *presel)
@@ -11905,7 +11917,9 @@ nochange:
 		if (!isatty(STDIN_FILENO) && !g_state.picker)
 			return EXIT_FAILURE;
 
-		sel = nextsel(presel);
+		/* Back to the sort prompt, unless a filter must be applied first */
+		sel = (sortagain && presel != FILTER) ? SEL_SORT : nextsel(presel);
+		sortagain = FALSE;
 		if (presel)
 			presel = 0;
 
@@ -12501,11 +12515,15 @@ nochange:
 				continue;
 			default: /* SEL_SORT */
 				build_sortprompt();
-				do {
-					r = get_input(sortprompt);
-					if (r == ESC || r == '\r') /* Enter keeps the current sort */
-						goto statusbar_nochange;
-				} while (!(r = set_sort_flags(r))); /* Keys that sort nothing are ignored */
+				r = get_input_in(sortprompt, "adestvn\r"); /* Other keys are ignored */
+				if (r == ESC || r == '\r') /* Enter keeps the current sort */
+					goto statusbar_nochange;
+				if (r == 'n') /* The name pill is the old clear, which is not a key here */
+					r = 'c';
+				if (r == sort_curkey() && r != 'v') /* The current key again reverses its direction */
+					r = 'r'; /* Only resorts: no reload for d and a */
+				r = set_sort_flags(r);
+				sortagain = TRUE; /* Stay at the prompt until Esc */
 			}
 
 			if (cfg.filtermode || filterset())
