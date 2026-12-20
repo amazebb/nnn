@@ -1053,6 +1053,13 @@ static const char * const patterns[] = {
 static const char gcolors[] = "c1e2272e006033f7c6d6abc404b3";
 static uint_t fcolors[C_SIZ + 1] = {0};
 
+#ifdef ICONS_ENABLED
+/* An icon colour's pair is C_SIZ + 1 + colour: it must stay below the git pairs */
+#define COLOR_X(N, V) _Static_assert(C_SIZ + 1 + (V) < C_GIT, #N " collides with the git pairs");
+COLOR_LIST
+#undef COLOR_X
+#endif
+
 /* Event handling */
 #ifdef LINUX_INOTIFY
 #define NUM_EVENT_SLOTS 32 /* Make room for 32 events */

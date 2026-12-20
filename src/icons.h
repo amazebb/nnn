@@ -136,7 +136,7 @@
  */
 #define COLOR_LIST \
 	COLOR_X(COLOR_VIDEO,         45)  /* Turquoise2 */ \
-	COLOR_X(COLOR_VIDEO1,       226)  /* Yellow1 */ \
+	COLOR_X(COLOR_VIDEO1,       220)  /* Gold1 */ \
 	COLOR_X(COLOR_AUDIO,        220)  /* Gold1 */ \
 	COLOR_X(COLOR_AUDIO1,       205)  /* HotPink */ \
 	COLOR_X(COLOR_IMAGE,         82)  /* Chartreuse2 */ \
