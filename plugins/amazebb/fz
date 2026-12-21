@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+
+# Description: Search text in the current directory (ripgrep + fzf, our fz script)
+#
+# A thin wrapper over our fz script. Asks for a pattern and searches the directory nnn is in; Enter in fz opens the hit in nvim. nnn passes the hovered file and
+# directory as arguments; they are ignored.
+
+script=$HOME/.local/share/scripts/bin/fz
+[ -x "$script" ] || { printf 'fz is not installed. Press Enter ' >&2; read -r _; exit 1; }
+
+printf 'Search for: ' >&2
+read -r pattern || exit 0
+[ -n "$pattern" ] || exit 0
+
+exec "$script" -- "$pattern" "$PWD"
