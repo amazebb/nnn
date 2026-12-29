@@ -8617,6 +8617,7 @@ static void show_help(const char *path)
 	"0\n"
 	"1FILTER & PROMPT\n"
 	"c/  Filter (/: see below)%02^N  Toggle type-to-nav\n"
+	"b^K  Find below\n"
 	"a/ :  Toggle mode, toggle case\n"
 	"aEsc  Exit prompt%12^L  Clear/apply filter\n"
 	"0\n"
@@ -11636,6 +11637,378 @@ static void redraw(char *path)
 		img_clear(); /* No image to replace the one on screen */
 }
 
+#define FIND_MAX   (1 << 19) /* Entries listed by one search */
+#define FIND_BLOCK (1 << 20) /* Bytes of one block of names */
+#define FIND_ROWS  MAX(xlines - 3, 1)
+
+struct finder {
+	char **ents, *block; /* Paths below the current directory, folders ending in '/' */
+	int *hits, n, nhits, cap, next; /* next: the entry to look at for a folder to read */
+	size_t used;
+	bool capped, nomatch; /* nomatch: the regex is not valid yet */
+};
+
+/* A block starts with a pointer to the one before it */
+static char *find_store(struct finder *f, size_t len)
+{
+	if (!f->block || f->used + len > FIND_BLOCK) {
+		char *block = malloc(FIND_BLOCK);
+
+		if (!block)
+			return NULL;
+		memcpy(block, &f->block, sizeof(char *));
+		f->block = block;
+		f->used = sizeof(char *);
+	}
+
+	f->used += len;
+	return f->block + f->used - len;
+}
+
+static bool find_isdir(const char *path)
+{
+	return path[xstrlen(path) - 1] == '/';
+}
+
+/* The name is matched, like the filter does, or the whole path for a query with a '/' */
+static bool find_match(const fltrexp_t *fltr, const char *path)
+{
+	if (!fltr->str[0])
+		return TRUE;
+	if (strchr(fltr->str, '/'))
+		return filterfn(fltr, path);
+
+	if (!find_isdir(path))
+		return filterfn(fltr, xbasename((char *)path));
+
+	char name[PATH_MAX]; /* Without the '/', so a regex can anchor the end */
+
+	xstrsncpy(name, path, xstrlen(path)); /* One short, dropping the '/' */
+	return filterfn(fltr, xbasename(name));
+}
+
+/* Lists one folder ("" is the current one), without a stat per entry where d_type tells */
+static void find_read(struct finder *f, const char *dir, const fltrexp_t *fltr)
+{
+	int fd = open(*dir ? dir : ".", O_RDONLY | O_DIRECTORY | (*dir ? O_NOFOLLOW : 0));
+	DIR *dirp = fd < 0 ? NULL : fdopendir(fd);
+	struct dirent *dp;
+	size_t dlen = xstrlen(dir);
+
+	if (!dirp) {
+		if (fd >= 0)
+			close(fd);
+		return;
+	}
+
+	while ((dp = readdir(dirp))) {
+		const char *name = dp->d_name;
+		bool isdir = FALSE;
+		struct stat sb;
+
+		if (name[0] == '.' && (!cfg.showhidden || selforparent(name)))
+			continue;
+
+		bool known = FALSE;
+
+#ifdef DT_DIR
+		known = dp->d_type != DT_UNKNOWN;
+		isdir = dp->d_type == DT_DIR;
+#endif
+		if (!known && !fstatat(fd, name, &sb, AT_SYMLINK_NOFOLLOW))
+			isdir = S_ISDIR(sb.st_mode);
+
+		size_t nlen = xstrlen(name), len = dlen + nlen + isdir + 1;
+
+		if (len > PATH_MAX)
+			continue;
+
+		char *path = (f->n < FIND_MAX) ? find_store(f, len) : NULL;
+
+		if (path && f->n == f->cap) {
+			int cap = f->cap ? f->cap << 1 : 1024;
+			char **ents = realloc(f->ents, cap * sizeof(*ents));
+
+			if (ents)
+				f->ents = ents;
+
+			int *hits = ents ? realloc(f->hits, cap * sizeof(*hits)) : NULL;
+
+			if (hits) {
+				f->hits = hits;
+				f->cap = cap;
+			} else
+				path = NULL;
+		}
+
+		if (!path) {
+			f->capped = TRUE;
+			break;
+		}
+
+		memcpy(path, dir, dlen);
+		memcpy(path + dlen, name, nlen);
+		if (isdir)
+			path[dlen + nlen] = '/';
+		path[len - 1] = '\0';
+
+		f->ents[f->n] = path;
+		if (!f->nomatch && find_match(fltr, path))
+			f->hits[f->nhits++] = f->n;
+		++f->n;
+	}
+
+	closedir(dirp);
+}
+
+/* TRUE while there are folders left to read */
+static bool find_pending(struct finder *f)
+{
+	while (f->next < f->n && !find_isdir(f->ents[f->next]))
+		++f->next;
+
+	return !f->capped && f->next < f->n;
+}
+
+static uint64_t find_msec(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ((uint64_t)ts.tv_sec * 1000) + (ts.tv_nsec / 1000000);
+}
+
+/* The current filter mode applied to the query; the regex is kept for the folders read later */
+struct find_filter {
+	fltrexp_t fltr;
+#ifdef PCRE2
+	pcre2_code *re;
+#else
+	regex_t re;
+#endif
+	bool compiled;
+};
+
+static void find_free_regex(struct find_filter *ff)
+{
+	if (!ff->compiled)
+		return;
+#ifdef PCRE2
+	pcre2_code_free(ff->re);
+#else
+	regfree(&ff->re);
+#endif
+	ff->compiled = FALSE;
+}
+
+/* Matches everything read so far against a changed query */
+static void find_filter_set(struct finder *f, struct find_filter *ff, const char *query)
+{
+	find_free_regex(ff);
+	f->nomatch = FALSE;
+	f->nhits = 0;
+	ff->fltr.str = query;
+
+	if (cfg.regex && query[0]) {
+		if (setfilter(&ff->re, query)) {
+			f->nomatch = TRUE;
+			return;
+		}
+		ff->compiled = TRUE;
+#ifdef PCRE2
+		ff->fltr.pcre2x = ff->re;
+#else
+		ff->fltr.regex = &ff->re;
+#endif
+	}
+
+	for (int i = 0; i < f->n; ++i)
+		if (find_match(&ff->fltr, f->ents[i]))
+			f->hits[f->nhits++] = i;
+}
+
+/* Applies an editing key to the query, TRUE if it changed */
+static bool find_edit(char *query, size_t size, wint_t c)
+{
+	size_t len = xstrlen(query);
+
+	if (c == CONTROL('U')) {
+		query[0] = '\0';
+		return len != 0;
+	}
+
+	if (c == '\b' || c == DEL || c == KEY_BACKSPACE || c == KEY_DC) {
+		if (!len)
+			return FALSE;
+		while (--len && (query[len] & 0xc0) == 0x80) /* The whole of a multibyte character */
+			;
+		query[len] = '\0';
+		return TRUE;
+	}
+
+	char mb[MB_LEN_MAX];
+	int n = (c >= ' ') ? wctomb(mb, (wchar_t)c) : 0;
+
+	if (n <= 0 || len + n >= size)
+		return FALSE;
+	memcpy(query + len, mb, n);
+	query[len + n] = '\0';
+	return TRUE;
+}
+
+/* A path too wide for the row loses its start, which keeps the name in view */
+static void find_row(int row, const char *path, int width)
+{
+	int over = -width;
+
+	for (const char *p = path; *p; ++p)
+		over += (*p & 0xc0) != 0x80;
+
+	move(row, 1);
+	if (over > 0) {
+		addstr("...");
+		for (over += 3; over > 0 && *path; --over)
+			while ((*++path & 0xc0) == 0x80)
+				;
+		width -= 3;
+	}
+#ifndef NOLC
+	addwstr(unescape(path, width));
+#else
+	addstr(unescape(path, width + 1));
+#endif
+}
+
+static void find_draw(const struct finder *f, const char *query, int sel, int top, bool walking)
+{
+	char info[64];
+
+	erase();
+	for (int i = 0; i < FIND_ROWS && top + i < f->nhits; ++i) {
+		const char *path = f->ents[f->hits[top + i]];
+		attr_t attr = (find_isdir(path) ? A_BOLD : 0) | (top + i == sel ? A_REVERSE : 0);
+
+		attron(attr);
+		find_row(2 + i, path, MAX(xcols - 2, 4));
+		attroff(attr);
+	}
+
+	snprintf(info, sizeof(info), "%d/%d%s%s", f->nhits, f->n, f->capped ? "+" : "", walking ? " ..." : "");
+	printmsg(info);
+
+	attron_curctx();
+	mvaddstr(0, 1, "find: ");
+	attroff_curctx();
+	addstr(query);
+	refresh();
+}
+
+/*
+ * Searches below the current directory, one level after another, matching the names as they are
+ * read. Keys are served between folders. TRUE if an entry was picked, its relative path in out.
+ */
+static bool find_below(const char *seed, char *out)
+{
+	struct finder f = {0};
+	char query[NAME_MAX + 1];
+	int sel = 0, top = 0, r;
+	bool walking, dirty = TRUE, refilter, picked = FALSE;
+	uint64_t drawn = 0;
+	wint_t c;
+	struct find_filter ff = { .fltr = { .str = "" } };
+
+	xstrsncpy(query, seed, sizeof(query));
+
+	img_clear();
+	cleartimeout();
+	curs_set(TRUE);
+	find_read(&f, "", &ff.fltr);
+	refilter = query[0] != '\0';
+
+	for (;;) {
+		if (g_state.interrupt) /* ^C */
+			break;
+
+		if (refilter) {
+			find_filter_set(&f, &ff, query);
+			sel = top = 0;
+			refilter = FALSE;
+			dirty = TRUE;
+		}
+
+		walking = find_pending(&f);
+		if (dirty && (!walking || find_msec() - drawn >= 100)) {
+			sel = MAX(MIN(sel, f.nhits - 1), 0);
+			top = MIN(MAX(top, sel - FIND_ROWS + 1), sel);
+			find_draw(&f, query, sel, top, walking);
+			drawn = find_msec();
+			dirty = FALSE;
+		}
+
+		timeout(walking ? 0 : -1);
+		r = get_wch(&c);
+		if (r == ERR) {
+			if (!walking)
+				break;
+			/* A short stretch of reading, then look for keys again */
+			for (uint64_t end = find_msec() + 20; find_pending(&f) && find_msec() < end;)
+				find_read(&f, f.ents[f.next++], &ff.fltr);
+			dirty = TRUE;
+			continue;
+		}
+
+		dirty = TRUE;
+		drawn = 0;
+
+		if (c == ESC || c == CONTROL('K') || c == CONTROL('Q'))
+			break;
+		if (c == '\r' || c == '\n' || (r == KEY_CODE_YES && c == KEY_ENTER)) {
+			if (!f.nhits)
+				continue;
+
+			size_t len = xstrsncpy(out, f.ents[f.hits[MIN(sel, f.nhits - 1)]], PATH_MAX) - 1;
+
+			if (out[len - 1] == '/')
+				out[len - 1] = '\0';
+			picked = TRUE;
+			break;
+		}
+
+		bool fnkey = (r == KEY_CODE_YES); /* Its codes overlap characters */
+
+		/* The draw keeps sel in range */
+		if ((fnkey && c == KEY_UP) || c == CONTROL('P'))
+			--sel;
+		else if ((fnkey && c == KEY_DOWN) || c == CONTROL('N'))
+			++sel;
+		else if (fnkey && c == KEY_PPAGE)
+			sel -= FIND_ROWS;
+		else if (fnkey && c == KEY_NPAGE)
+			sel += FIND_ROWS;
+#ifdef KEY_RESIZE
+		else if (fnkey && c == KEY_RESIZE)
+			handle_key_resize();
+#endif
+		else if (!fnkey || c == KEY_BACKSPACE || c == KEY_DC)
+			refilter = find_edit(query, sizeof(query), c);
+	}
+
+	g_state.interrupt = 0; /* Else the next listing drops du mode */
+	find_free_regex(&ff);
+	while (f.block) {
+		char *prev;
+
+		memcpy(&prev, f.block, sizeof(char *));
+		free(f.block);
+		f.block = prev;
+	}
+	free(f.ents);
+	free(f.hits);
+	curs_set(FALSE);
+	settimeout();
+	return picked;
+}
+
 static bool cdprep(char *lastdir, char *lastname, char *path, char *newpath)
 {
 	if (lastname)
@@ -12553,6 +12926,27 @@ nochange:
 				}
 			}
 			break;
+		case SEL_FIND:
+		{
+			static char found[PATH_MAX];
+
+			if (!find_below(g_ctx[cfg.curctx].c_fltr + 1, found)) {
+				redraw(path);
+				goto nochange;
+			}
+			mkpath(path, found, newpath);
+			xstrsncpy(lastname, xbasename(newpath), NAME_MAX + 1);
+			xdirname(newpath);
+			if (chdir(newpath) == -1) {
+				redraw(path);
+				goto warn_nochange;
+			}
+			if (strcmp(path, newpath) == 0)
+				clearfilter();
+			else
+				cdprep(lastdir, NULL, path, newpath) ? (presel = FILTER) : (watch = TRUE);
+			goto begin;
+		}
 		case SEL_REDRAW: // fallthrough
 		case SEL_RENAMEMUL: // fallthrough
 		case SEL_HELP: // fallthrough

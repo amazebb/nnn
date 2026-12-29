@@ -105,6 +105,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `M` | Display | Toggle octal permissions in detail mode (same as `-m`) |
 | `.` | Display | Toggle hidden files; a message shows the new state |
 | `^` | Navigation | Go to the git root (`$HOME` for dotfiles, if `~/.dotfiles` exists); press again to go back to the last directory |
+| `Ctrl+K` | Navigation | Search everything below the current directory, `Enter` goes to the entry |
 | `:` | Navigation | Prompt for a path and go there (`~`, relative and pasted paths; a file goes to its folder) |
 | `F` | Display | Cycle listed types: all, files only, folders only |
 | `H` | Display | Toggle the status line; messages and prompts still use the bottom line |

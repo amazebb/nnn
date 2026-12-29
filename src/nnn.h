@@ -81,6 +81,7 @@ enum action {
 	SEL_BMARK,
 	SEL_FLTR,
 	SEL_MFLTR,
+	SEL_FIND,
 	SEL_HIDDEN,
 	SEL_TYPEVIEW,
 	SEL_DETAIL,
@@ -217,6 +218,8 @@ static struct key bindings[] = {
 	{ 'B',            SEL_BMARK },
 	/* Filter */
 	{ '/',            SEL_FLTR },
+	/* Search below the current directory */
+	{ CONTROL('K'),   SEL_FIND },
 	/* Toggle filter mode */
 	{ CONTROL('N'),   SEL_MFLTR },
 	/* Toggle hide .dot files */

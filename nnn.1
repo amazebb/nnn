@@ -445,6 +445,14 @@ directory instantly (\fIsearch-as-you-type\fR). Matches are case-insensitive by
 default. The last filter in each context is persisted at runtime or in saved
 sessions.
 .br
+\fB^K\fR, at the filter prompt or in the list, searches everything below the current directory. It starts
+with the filter text and matches the name of each entry, or its whole path when the text has a \fB/\fR,
+in the current filter mode and case. The folders
+nearest to you are read first and keys work while it reads. Arrows or \fB^P\fR and \fB^N\fR move, \fBEnter\fR
+goes to the folder of the entry and hovers it, \fB^U\fR clears the text and \fBEsc\fR returns. Hidden
+entries are searched only when they are shown. Symbolic links to folders are not followed. The search stops
+at 524288 entries, shown by a \fB+\fR after the count.
+.br
 When there's a unique match and it's a directory,
 .Nm
 auto enters the directory. Use the relevant program option to disable this.
@@ -852,6 +860,7 @@ _______________ + ________________________________ + _________________
  Contexts       | Only those in use are shown      | \fBCONTEXTS\fR
  Status line    | Pills, order set by NNN_STATUS   | \fBAPPEARANCE\fR
  Filter prompt  | One pill: mode and case          | \fBFILTERS\fR
+ Find below     | ^K searches the tree below       | \fBFILTERS\fR
  Applied filter | Shown in the status line         | \fBFILTERS\fR
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
