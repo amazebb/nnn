@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+
+# Description: Copy the selection or hovered file to the clipboard (macOS)
+#
+# Puts the files themselves on the clipboard, not their paths, so Cmd+V attaches them in Messages, Mail or Finder.
+
+command -v osascript >/dev/null || { printf 'Copying files needs macOS. Press Enter ' >&2; read -r _; exit 1; }
+
+selection=${NNN_SEL:-${XDG_CONFIG_HOME:-$HOME/.config}/nnn/.selection}
+# shellcheck disable=SC2016 # JavaScript, not for the shell to expand
+js='function run(paths) {
+	ObjC.import("AppKit")
+	const board = $.NSPasteboard.generalPasteboard
+	board.clearContents
+	board.writeObjects($(paths.map(p => $.NSURL.fileURLWithPath(p))))
+}'
+
+# xargs runs nothing when there is no file, leaving the clipboard as it was
+if [ -s "$selection" ]; then
+	cat "$selection"
+elif [ -e "$1" ]; then
+	printf '%s\0' "$PWD/$1"
+fi | xargs -0 osascript -l JavaScript -e "$js" >/dev/null

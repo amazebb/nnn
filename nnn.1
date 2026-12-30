@@ -901,6 +901,7 @@ _______________ + ________________________________ + _________________
  Hidden (macOS) | . also hides Finder-hidden      | \fBKEYBINDS\fR
  Trash (macOS)  | ^X uses /usr/bin/trash           | \fBENVIRONMENT\fR
  Finder (macOS) | ;s jumps, ^E ejects a volume    | \fBCHANGES\fR
+ Copy files     | ;y copies them for Cmd+V (macOS) | \fBCHANGES\fR
 _______________ + ________________________________ + _________________
 .Ed
 .Pp
@@ -911,6 +912,9 @@ Plugins added by the fork live in the \fBplugins\fR folder of the repository nex
 .br
 - \fBamazebb/finder\fR jumps to a Finder sidebar favorite or a mounted volume picked in \fBfzf\fR (macOS).
 \fB^E\fR ejects the picked volume. It refuses when nnn is inside that volume, so leave it first
+.br
+- \fBamazebb/copy\fR puts the selected files, else the hovered one, on the clipboard, so Cmd+V attaches them in
+Messages, Mail or Finder (macOS)
 .br
 - \fBamazebb/ql\fR opens the hovered file in macOS Quick Look (\fBqlmanage\~-p\fR) and raises its window; the
 first use may ask for Automation permission to control System Events
