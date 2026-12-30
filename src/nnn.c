@@ -5048,6 +5048,8 @@ static int dentfind(const char *fname, int n)
 	return 0;
 }
 
+static int findtotal; /* All entries, set while ^K from the filter prompt runs */
+
 static int filterentries(char *path, char *lastname)
 {
 	alignas(max_align_t) wchar_t wln[REGEX_MAX];
@@ -5058,13 +5060,16 @@ static int filterentries(char *path, char *lastname)
 
 	DPRINTF_S(__func__);
 
+	if (findtotal) /* Back from ^K, the list is still filtered */
+		total = ndents = findtotal;
+
 	if (ndents && (ln[0] == FILTER || ln[0] == RFILTER) && *pln) {
 		if (matches(pln) != -1) {
 			move_cursor(dentfind(lastname, ndents), 0);
 			redraw(path);
 		}
 
-		if (!cfg.filtermode) {
+		if (!cfg.filtermode && !findtotal) {
 			statusbar(path);
 			return 0;
 		}
@@ -5292,6 +5297,7 @@ end:
 	leaveok(stdscr, TRUE);
 #endif
 	settimeout();
+	findtotal = (*ch == CONTROL('K')) ? total : 0;
 
 	/* Return keys for navigation etc. */
 	return *ch;
@@ -12197,6 +12203,7 @@ static bool browse(char *ipath, int pkey)
 		handle_key_resize();
 
 begin:
+	findtotal = 0; /* The entries are read again */
 	/*
 	 * Can fail when permissions change while browsing.
 	 * It's assumed that path IS a directory when we are here.
@@ -12943,8 +12950,11 @@ nochange:
 
 			if (!find_below(g_ctx[cfg.curctx].c_fltr + 1, found)) {
 				redraw(path);
+				if (findtotal)
+					presel = FILTER;
 				goto nochange;
 			}
+			findtotal = 0;
 			mkpath(path, found, newpath);
 			xstrsncpy(lastname, xbasename(newpath), NAME_MAX + 1);
 			xdirname(newpath);
