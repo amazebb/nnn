@@ -12939,16 +12939,16 @@ nochange:
 			if (cfg.filtermode || filterset())
 				presel = FILTER;
 
+			/* A new order starts at the top, not on the hovered entry */
 			if (ndents) {
-				copycurname(lastname);
-
 				if (r == 'd' || r == 'a') {
+					lastname[0] = '\0';
 					presel = 0;
 					goto begin;
 				}
 
 				ENTSORT(pdents, ndents, entrycmpfn);
-				move_cursor(ndents ? dentfind(lastname, ndents) : 0, 0);
+				move_cursor(0, 0);
 			}
 			continue;
 		case SEL_STATS: // fallthrough
@@ -13600,6 +13600,10 @@ nochange:
 		case SEL_TIMETYPE:
 			if (!set_time_type(&presel))
 				goto nochange;
+			if (cfg.timeorder) /* As above */
+				lastname[0] = '\0';
+			else
+				copycurname(lastname);
 			goto cdfalse_begin;
 		case SEL_REOPENCTX:
 			if ((g_state.closedctx != CTX_INVALID)
