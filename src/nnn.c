@@ -50,6 +50,9 @@
 #include <sys/statvfs.h>
 #ifdef __APPLE__
 #include <sys/attr.h>
+#include <sys/ioctl.h>
+#include <mach-o/dyld.h>
+#include <ImageIO/ImageIO.h>
 #endif
 #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__) || defined(__DragonFly__)
 #include <sys/types.h>
@@ -3507,6 +3510,142 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 	return pipefd[0];
 }
 
+#ifdef __APPLE__
+/*
+ * NNN_IMAGEIO=1: PNG and JPEG are decoded by macOS and sent as kitty graphics by nnn itself, run
+ * again as a child (the frameworks are not safe after a plain fork) on the pipe chafa would use.
+ */
+#define KITTY_IMAGE_ARG "--kitty-image" /* Then: file, pane width and height in pixels, then in cells */
+#define KITTY_CHUNK 3072 /* Bytes per chunk, 4096 in base64 */
+
+static void kitty_send(const uint8_t *data, size_t len, const char *keys)
+{
+	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char out[KITTY_CHUNK / 3 * 4];
+
+	for (size_t off = 0; off < len; off += KITTY_CHUNK) {
+		size_t n = MIN(len - off, KITTY_CHUNK), o = 0;
+		const uint8_t *p = data + off;
+
+		for (size_t i = 0; i < n; i += 3) {
+			uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+
+			out[o++] = b64[v >> 18];
+			out[o++] = b64[v >> 12 & 63];
+			out[o++] = i + 1 < n ? b64[v >> 6 & 63] : '=';
+			out[o++] = i + 2 < n ? b64[v & 63] : '=';
+		}
+		/* q=2: no replies, they would arrive as key presses */
+		printf("\033_G%s%sm=%d;", off ? "" : keys, off ? "" : ",", off + n < len);
+		fwrite(out, 1, o, stdout);
+		fputs("\033\\", stdout);
+	}
+}
+
+/* The longest side of the image scaled into pw x ph pixels as displayed, or of the pane if unknown */
+static int kitty_fit(CGImageSourceRef src, int pw, int ph)
+{
+	CFDictionaryRef props = CGImageSourceCopyPropertiesAtIndex(src, 0, NULL);
+	const CFStringRef names[] = {kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight,
+				     kCGImagePropertyOrientation};
+	int v[] = {0, 0, 1};
+
+	for (size_t i = 0; props && i < ELEMENTS(names); ++i) {
+		CFNumberRef n = CFDictionaryGetValue(props, names[i]);
+
+		if (n)
+			CFNumberGetValue(n, kCFNumberIntType, &v[i]);
+	}
+	if (v[0] <= 0 || v[1] <= 0)
+		return MAX(pw, ph);
+
+	const bool turned = v[2] > 4; /* EXIF orientations 5 to 8 swap the sides */
+	const int w = v[turned], h = v[!turned], side = MAX(w, h);
+
+	/* Scale by the tighter side, rounding up */
+	return (int64_t)pw * h < (int64_t)ph * w ? (int)(((int64_t)side * pw + w - 1) / w)
+						 : (int)(((int64_t)side * ph + h - 1) / h);
+}
+
+/* The child: argv is what follows KITTY_IMAGE_ARG */
+static int kitty_image(char **argv)
+{
+	const int pw = atoi(argv[1]), ph = atoi(argv[2]), cols = atoi(argv[3]), rows = atoi(argv[4]);
+	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png")};
+
+	if (__builtin_available(macOS 14.2, *)) /* No other decoder sees an untrusted file */
+		CGImageSourceSetAllowableTypes(CFArrayCreate(NULL, types, ELEMENTS(types), &kCFTypeArrayCallBacks));
+
+	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[0], strlen(argv[0]), FALSE);
+	CGImageSourceRef src = url ? CGImageSourceCreateWithURL(url, NULL) : NULL;
+
+	if (!src)
+		return EXIT_FAILURE;
+
+	const int max = kitty_fit(src, pw, ph);
+	const void *keys[] = {kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform,
+			      kCGImageSourceThumbnailMaxPixelSize};
+	const void *vals[] = {kCFBooleanTrue, kCFBooleanTrue, CFNumberCreate(NULL, kCFNumberIntType, &max)};
+	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
+						  &kCFTypeDictionaryValueCallBacks);
+	CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
+
+	if (!img)
+		return EXIT_FAILURE;
+
+	const size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img), len = w * h * 4;
+	uint8_t *px = calloc(1, len);
+	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
+						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
+
+	if (!ctx)
+		return EXIT_FAILURE;
+	CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+
+	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
+		if (p[3] && p[3] != 255)
+			for (int i = 0; i < 3; ++i)
+				p[i] = (uint8_t)MIN(255, p[i] * 255 / p[3]);
+
+	char cmd[64];
+
+	/* Give only the side that limits the fit: the terminal keeps the aspect ratio for the other */
+	snprintf(cmd, sizeof(cmd), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2", w, h,
+		 w * ph > h * pw ? 'c' : 'r', w * ph > h * pw ? cols : rows);
+	kitty_send(px, len, cmd);
+	return fflush(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
+/* Fill argv to run the child for imgpath, FALSE to leave it to chafa */
+static bool kitty_argv(char **a)
+{
+	static const char * const exts[] = {"png", "jpg", "jpeg"};
+	static char self[PATH_MAX], num[4][12];
+	const char *env = getenv("NNN_IMAGEIO");
+	uint32_t size = sizeof(self);
+	struct winsize ws = {0};
+
+	if (!env || strcmp(env, "1") || !imgkitty || thumbs.n || getenv("TMUX")
+	    || !HAS_EXT(imgpath, exts) || _NSGetExecutablePath(self, &size))
+		return FALSE;
+
+	/* Without pixel sizes, assume cells of 8x16 */
+	ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
+	snprintf(num[0], sizeof(num[0]), "%d", imgw * (ws.ws_xpixel && ws.ws_col ? ws.ws_xpixel / ws.ws_col : 8));
+	snprintf(num[1], sizeof(num[1]), "%d", imgh * (ws.ws_ypixel && ws.ws_row ? ws.ws_ypixel / ws.ws_row : 16));
+	snprintf(num[2], sizeof(num[2]), "%d", imgw);
+	snprintf(num[3], sizeof(num[3]), "%d", imgh);
+
+	*a++ = self;
+	*a++ = KITTY_IMAGE_ARG;
+	*a++ = imgpath;
+	for (int i = 0; i < 4; ++i)
+		*a++ = num[i];
+	*a = NULL;
+	return TRUE;
+}
+#endif
+
 /*
  * Fill argv to draw imgpath at size, or the grid of thumbnails: chafa itself, or the
  * script if any is to be made into a JPEG first
@@ -3522,6 +3661,11 @@ static void img_argv(char **a, const char *size)
 	imgkitty = getenv("KITTY_WINDOW_ID")
 		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
 				|| !strcmp(term, "WezTerm")));
+
+#ifdef __APPLE__
+	if (kitty_argv(a))
+		return;
+#endif
 
 	if (conv) {
 		static unsigned seq;
@@ -14422,6 +14566,12 @@ int main(int argc, char *argv[])
 	char *arg = NULL;
 	int fd, ret, opt;
 	struct optstate ost = {0};
+
+#ifdef __APPLE__
+	if (argc == 7 && !strcmp(argv[1], KITTY_IMAGE_ARG))
+		return kitty_image(argv + 2);
+#endif
+
 #ifndef NOMOUSE
 	mmask_t mask;
 	char *middle_click_env = xgetenv(env_cfg[NNN_MCLICK], "\0");

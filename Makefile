@@ -185,6 +185,10 @@ CFLAGS += $(CFLAGS_CURSES)
 
 LDLIBS += $(LDLIBS_CURSES) -lpthread
 
+ifeq ($(shell uname -s),Darwin)
+	LDLIBS += -framework ImageIO -framework CoreGraphics -framework CoreFoundation # NNN_IMAGEIO
+endif
+
 # For the icon hashtable generator
 HOST_CC ?= $(CC)
 HOST_CFLAGS ?= $(CFLAGS)
