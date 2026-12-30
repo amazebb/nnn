@@ -351,7 +351,7 @@ supports the following options:
 .Pp
 .Fl "T key"
         sort order (refer to the \fBSORTING\fR section)
-        keys: 'a'pparent disk usage / 'd'isk usage / 'e'xtension / 'r'everse / 's'ize / 't'ime / 'v'ersion
+        keys: 'a'pparent disk usage / 'd'isk usage / 'e'xtension / 'r'everse / 's'ize / 't'ime / 'v'ersion / 'w' date added (macOS)
         capitalize to reverse (except 'r')
 .Pp
 .Fl u
@@ -584,6 +584,9 @@ alphabetical fields are ordered in ascending order.
 The \fBt\fR prompt takes lowercase keys only. \fB-T\fR and \fBNNN_ORDER\fR take the same keys, and the
 uppercase version of a key reverses its default order. For example, \fB-T S\fR starts with the smallest
 files first and \fBNNN_ORDER='T:/tmp'\fR shows the oldest files first in \fI/tmp\fR.
+.Pp
+On macOS both also take \fBw\fR, a time sort by date added. \fBNNN_ORDER="w:$HOME/Downloads"\fR lists the latest
+arrivals first there, and leaving the folder restores the previous time type.
 .Sh SELECTION
 .Nm
 allows file selection across directories and contexts!
@@ -890,6 +893,7 @@ _______________ + ________________________________ + _________________
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
  Time sort      | Folders mixed in, Date Added     | \fBSORTING\fR
+ Folder order   | NNN_ORDER takes w, date added    | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
  Command prompt | Shell name; zsh history recall   | \fBKEYBINDS\fR
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR

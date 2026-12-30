@@ -436,6 +436,7 @@ typedef struct {
 	uint_t regex      : 1;  /* Use regex filters */
 	uint_t x11        : 1;  /* Copy to system clipboard, show notis, xterm title */
 	uint_t timetype   : 2;  /* Time sort type (0: access, 1: change, 2: modification, 3: added) */
+	uint_t prevtime   : 2;  /* Time type to restore on leaving an NNN_ORDER directory */
 	uint_t cliopener  : 1;  /* All-CLI app opener */
 	uint_t waitedit   : 1;  /* For ops that can't be detached, used EDITOR */
 	uint_t rollover   : 1;  /* Roll over at edges */
@@ -10463,6 +10464,11 @@ static int set_sort_flags(int r)
 		cfg.reverse = 0;
 		entrycmpfn = &entrycmp;
 		break;
+#ifdef __APPLE__
+	case 'w': /* Time, by when added: for NNN_ORDER and -T */
+		cfg.timetype = T_ADDED;
+		// fallthrough
+#endif
 	case 't': /* Time */
 		reset_sort_flags();
 		cfg.timeorder = 1;
@@ -12260,10 +12266,13 @@ begin:
 
 	if (order && cd) {
 		if (cfgsort[cfg.curctx] != '0') {
-			if (cfgsort[cfg.curctx] == 'z')
+			if (cfgsort[cfg.curctx] == 'z') {
 				set_sort_flags('c');
+				cfg.timetype = cfg.prevtime;
+			}
 			if ((!cfgsort[cfg.curctx] || (cfgsort[cfg.curctx] == 'c'))
 			    && ((r = get_kv_key(order, path, maxorder, NNN_ORDER)) > 0)) { // NOLINT
+				cfg.prevtime = cfg.timetype;
 				set_sort_flags(r);
 				cfgsort[cfg.curctx] = 'z';
 			}
@@ -14006,7 +14015,7 @@ static void usage(void)
 		" -S      persistent session\n"
 #endif
 		" -t secs timeout to lock\n"
-		" -T key  sort order [a/d/e/r/s/t/v]\n"
+		" -T key  sort order [a/d/e/r/s/t/v/w]\n"
 		" -u      use selection (no prompt)\n"
 #ifndef NOUG
 		" -U      show user and group\n"
