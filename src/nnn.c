@@ -3554,7 +3554,7 @@ static void img_argv(char **a, const char *size)
 /* Start chafa on imgpath; FALSE if it cannot be run */
 static bool img_start(void)
 {
-	char size[24], **argv = malloc((2 * thumbs.n + 24) * sizeof(*argv));
+	char size[24], **argv = malloc(((2 * thumbs.n) + 24) * sizeof(*argv));
 
 	if (!argv)
 		return FALSE;
@@ -5313,7 +5313,7 @@ static char *getcmdfromhist(bool up, const char *prefix, const char *line)
 	int pos = (selcmdpos == INVALID_POS) ? lastcmdpos + 1 : selcmdpos;
 
 	while (up ? (--pos >= 0) : (++pos <= lastcmdpos))
-		if (!strncmp(cmd_hist[pos], prefix, len) && strcmp(cmd_hist[pos], line)) {
+		if (!strncmp(cmd_hist[pos], prefix, len) && strcmp(cmd_hist[pos], line) != 0) {
 			selcmdpos = pos;
 			return cmd_hist[pos];
 		}
@@ -5363,7 +5363,7 @@ static void read_zsh_history(void)
 	ssize_t len;
 	bool skip = FALSE;
 
-	if (done || strcmp(name ? name + 1 : shell, "zsh"))
+	if (done || strcmp(name ? name + 1 : shell, "zsh") != 0)
 		return;
 	done = TRUE;
 
@@ -8245,7 +8245,7 @@ static void printkv(kv *kvarr, FILE *f, uchar_t max, uchar_t id)
 static const char *plugcmd(const char *name)
 {
 	name += (*name == '-');
-	if (strncmp(name, "!&", 2))
+	if (strncmp(name, "!&", 2) != 0)
 		return NULL;
 	for (name += 2; ISBLANK(*name); ++name)
 		;
@@ -10762,7 +10762,7 @@ static int splitcol; /* The preview pane border, set by redraw() */
 #define PREVIEW_COL        (PREVIEW_BORDER_COL + 2)
 #define PREVIEW_WIDTH      (xcols - PREVIEW_COL - 1)
 #define MIN_PREVIEW_COLS   40
-#define PREVIEW_FITS       (xcols - xcols / 2 - 3 >= MIN_PREVIEW_COLS) /* At an even split */
+#define PREVIEW_FITS       (xcols - (xcols / 2) - 3 >= MIN_PREVIEW_COLS) /* At an even split */
 #define PREVIEW_MAX_LINE   4096
 
 /* Check if a file is likely text by reading initial bytes */
@@ -10781,8 +10781,8 @@ static bool is_text_file(const char *fpath)
 
 	/* Reject known binary magic signatures: PDF, images, archives, ELF, audio, Mach-O, SQLite */
 	static const char * const magics[] = {"%PDF", "\x89PNG", "GIF8", "\xFF\xD8\xFF", "PK\x03\x04",
-		"\x7F" "ELF", "\x1F\x8B", "BM", "RIFF", "OggS", "fLaC", "ID3", "\xFE\xED\xFA",
-		"\xFD" "7zXZ", "7z\xBC\xAF\x27\x1C", "SQLite"};
+		("\x7F" "ELF"), "\x1F\x8B", "BM", "RIFF", "OggS", "fLaC", "ID3", "\xFE\xED\xFA",
+		("\xFD" "7zXZ"), "7z\xBC\xAF\x27\x1C", "SQLite"};
 
 	for (size_t i = 0; i < sizeof(magics) / sizeof(magics[0]); ++i) {
 		size_t len = xstrlen(magics[i]);
@@ -10936,9 +10936,9 @@ static void preview_binary(const char *fpath, off_t size, int width, int rows)
 	for (unsigned off = 0; row <= rows && (got = fread(buf, 1, n, fp)); off += got, ++row) {
 		mvprintw(row, PREVIEW_COL, "%04x", off);
 		for (int i = 0; i < got; ++i) {
-			move(row, PREVIEW_COL + 6 + 3 * i);
+			move(row, PREVIEW_COL + 6 + (3 * i));
 			printw("%02x", buf[i]);
-			mvaddch(row, PREVIEW_COL + 7 + 3 * n + i,
+			mvaddch(row, PREVIEW_COL + 7 + (3 * n) + i,
 				buf[i] >= ' ' && buf[i] < 127 ? buf[i] : '.');
 		}
 	}
@@ -10967,7 +10967,7 @@ static void thumb_name(int y, int x, const char *name, int width)
 	wchar_t *w = unescape(name, width);
 	int cols = wcswidth(w, wcslen(w));
 
-	mvaddwstr(y, x + MAX(width - cols, 0) / 2, w);
+	mvaddwstr(y, x + (MAX(width - cols, 0) / 2), w);
 #else
 	char *c = unescape(name, width + 1);
 
@@ -11025,7 +11025,7 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 	int cols = 0, best = 0;
 
 	for (int c = 1, b; c <= maxcols; ++c) {
-		int size = MIN((width + 1) / c - 1, (room / (b = (shown + c - 1) / c) - 1) * 3);
+		int size = MIN(((width + 1) / c) - 1, ((room / (b = (shown + c - 1) / c)) - 1) * 3);
 
 		if (b <= maxbands && size > best) {
 			best = size;
@@ -11036,9 +11036,9 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 		return 0;
 
 	/* No taller than such an image needs, to keep each name under its image */
-	int w = (width + 1) / cols - 1, h = MIN(room / ((shown + cols - 1) / cols) - 1, (w + 2) / 3);
+	int w = ((width + 1) / cols) - 1, h = MIN((room / ((shown + cols - 1) / cols)) - 1, (w + 2) / 3);
 	/* Of what and where the grid is, to find it in the cache */
-	unsigned long long hash = ((PREVIEW_COL * 31ULL + cols) * 31 + w) * 31 + h;
+	unsigned long long hash = ((((((PREVIEW_COL * 31ULL) + cols) * 31) + w) * 31) + h);
 	/* The old image can only stay up if the new one has its names where it had them */
 	bool keep = thumbs.onscreen && thumbs.cols == cols && thumbs.w == w && thumbs.h == h
 		    && imgcol == PREVIEW_COL + 1 && imgw == width;
@@ -11063,13 +11063,13 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 		thumbs.nconv += conv;
 		ents[i].thumb = TRUE;
 		if (!stat(path, &sb))
-			hash = hash * 31 + sb.st_mtime + sb.st_size;
+			hash = (hash * 31) + sb.st_mtime + sb.st_size;
 		for (const char *c = path; *c; ++c)
-			hash = hash * 31 + (uchar_t)*c;
+			hash = (hash * 31) + (uchar_t)*c;
 
 		attron(A_DIM);
-		thumb_name(1 + thumbs.n / cols * (h + 1) + h,
-			   PREVIEW_COL + thumbs.n % cols * (w + 1), ents[i].name, w);
+		thumb_name(1 + (thumbs.n / cols * (h + 1)) + h,
+			   PREVIEW_COL + (thumbs.n % cols * (w + 1)), ents[i].name, w);
 		attroff(A_DIM);
 		++thumbs.n;
 	}
