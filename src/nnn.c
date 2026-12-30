@@ -3512,7 +3512,7 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 
 #ifdef __APPLE__
 /*
- * NNN_IMAGEIO=1: PNG and JPEG are decoded by macOS and sent as kitty graphics by nnn itself, run
+ * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF and JXL are decoded by macOS and sent as kitty graphics by nnn itself, run
  * again as a child (the frameworks are not safe after a plain fork) on the pipe chafa would use.
  */
 #define KITTY_IMAGE_ARG "--kitty-image" /* Then: file, pane width and height in pixels, then in cells */
@@ -3571,7 +3571,9 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 static int kitty_image(char **argv)
 {
 	const int pw = atoi(argv[1]), ph = atoi(argv[2]), cols = atoi(argv[3]), rows = atoi(argv[4]);
-	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png")};
+	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png"), CFSTR("public.heic"), CFSTR("public.heif"),
+			       CFSTR("com.compuserve.gif"), CFSTR("com.microsoft.bmp"), CFSTR("public.tiff"),
+			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl")};
 
 	if (__builtin_available(macOS 14.2, *)) /* No other decoder sees an untrusted file */
 		CGImageSourceSetAllowableTypes(CFArrayCreate(NULL, types, ELEMENTS(types), &kCFTypeArrayCallBacks));
@@ -3619,7 +3621,8 @@ static int kitty_image(char **argv)
 /* Fill argv to run the child for imgpath, FALSE to leave it to chafa */
 static bool kitty_argv(char **a)
 {
-	static const char * const exts[] = {"png", "jpg", "jpeg"};
+	static const char * const exts[] = {"png", "jpg", "jpeg", "heic", "heif", "gif", "bmp", "tif", "tiff",
+		"webp", "avif", "jxl"};
 	static char self[PATH_MAX], num[4][12];
 	const char *env = getenv("NNN_IMAGEIO");
 	uint32_t size = sizeof(self);
