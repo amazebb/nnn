@@ -1311,7 +1311,10 @@ static char *get_cwd_entry(const char *restrict cwdpath, char *entrypath, size_t
 	size_t len = xstrlen(cwdpath);
 	char *end;
 
-	if (!is_prefix(entrypath, cwdpath, len))
+	if (istopdir(cwdpath))
+		len = 0; /* "/" already ends with the separator */
+
+	if (!is_prefix(entrypath, cwdpath, len) || entrypath[len] != '/')
 		return NULL;
 
 	entrypath += len + 1; /* Add 1 for trailing / */
@@ -1546,6 +1549,10 @@ static char *abspath(const char *filepath, char *cwd, char *buf)
 		dst_size = xstrsncpy(resolved_path, cwd, cwd_size + 1) - 1;
 		if (allocated)
 			free(cwd);
+
+		/* Drop the trailing '/' of cwd ("/" itself) so it is not doubled */
+		if (dst_size && resolved_path[dst_size - 1] == '/')
+			resolved_path[--dst_size] = '\0';
 	} else
 		resolved_path[0] = '\0';
 
@@ -3223,6 +3230,7 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
 	DPRINTF_D(pid);
 
 	if ((flag & F_CONFIRM) || ((flag & F_CHKRTN) && retstatus)) {
+		char ch;
 		int status = 0;
 
 		if (pills_on() && msgcolor) {
@@ -3235,7 +3243,7 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
 		} else
 			status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
 		(void)status;
-		while ((read(STDIN_FILENO, &status, 1) > 0) && (status != '\n'));
+		while ((read(STDIN_FILENO, &ch, 1) > 0) && (ch != '\n'));
 		/* Leave nothing for the next program run on this screen, e.g. an inline fzf */
 		status = write(STDOUT_FILENO, "\033[H\033[2J", 7);
 		(void)status;
@@ -8169,7 +8177,7 @@ static bool unmount(char *name, char *newpath, int *presel, char *currentpath)
 	static bool found = FALSE;
 #endif
 	char *tmp = name;
-	struct stat sb, psb;
+	struct stat sb, psb = {0};
 	bool child = FALSE;
 	bool parent = FALSE;
 	bool hovered = FALSE;
@@ -14158,6 +14166,7 @@ static void cleanup(void)
 
 struct optstate {
 	char *arg;
+	const char *pickfile;
 	int sort;
 	int pkey; /* Plugin key */
 	bool hist_file;
@@ -14167,7 +14176,7 @@ struct optstate {
 /* Returns -1 to continue, else the exit code */
 static int parse_opts(int argc, char *argv[], struct optstate *st)
 {
-	int fd, opt;
+	int opt;
 
 #ifdef BSD_KQUEUE
 	optind = 1;
@@ -14214,18 +14223,20 @@ static int parse_opts(int argc, char *argv[], struct optstate *st)
 			st->hist_file = TRUE;
 			break;
 #ifndef NOFIFO
-		case 'F':
-			fd = atoi(optarg);
-			if ((fd < 0) || (fd > 1))
+		case 'F': {
+			int mode = atoi(optarg);
+
+			if ((mode < 0) || (mode > 1))
 				return EXIT_FAILURE;
-			g_state.fifomode = fd;
+			g_state.fifomode = mode;
 			break;
+		}
 #endif
 		case 'g':
-			if (cfg.fuzzy)
-				return EXIT_FAILURE;
-			cfg.regex = 1;
-			filterfn = &visible_re;
+		case 'z':
+			cfg.regex = (opt == 'g');
+			cfg.fuzzy = (opt == 'z');
+			filterfn = cfg.regex ? &visible_re : &visible_fuzzy;
 			break;
 		case 'G':
 			cfg.normalgit = 1;
@@ -14271,23 +14282,7 @@ static int parse_opts(int argc, char *argv[], struct optstate *st)
 			break;
 		case 'p':
 			g_state.picker = 1;
-			if (!(optarg[0] == '-' && optarg[1] == '\0')) {
-				fd = open(optarg, O_WRONLY | O_CREAT, 0600);
-				if (fd == -1) {
-					xerror();
-					return EXIT_FAILURE;
-				}
-
-				close(fd);
-				free(selpath);
-				selpath = abspath(optarg, NULL, NULL);
-				if (!selpath) {
-					xerror();
-					return EXIT_FAILURE;
-				}
-
-				unlink(selpath);
-			}
+			st->pickfile = optarg;
 			break;
 		case 'P':
 			if (!optarg[1])
@@ -14348,12 +14343,6 @@ static int parse_opts(int argc, char *argv[], struct optstate *st)
 			cfg.ustime = 0;
 			cfg.todaytime = 1;
 			break;
-		case 'z':
-			if (cfg.regex)
-				return EXIT_FAILURE;
-			cfg.fuzzy = 1;
-			filterfn = &visible_fuzzy;
-			break;
 		case '0':
 			st->sepnul = TRUE;
 			break;
@@ -14384,7 +14373,7 @@ static int parse_env_opts(const char *env_opts, struct optstate *st)
 		return EXIT_FAILURE;
 	}
 
-	env_optbuf = buf; /* st->arg may point into it */
+	env_optbuf = buf; /* st->arg and st->pickfile may point into it */
 	char *p = buf;
 
 	av[0] = "nnn";
@@ -14419,7 +14408,7 @@ int main(int argc, char *argv[])
 {
 	char *arg = NULL;
 	int fd, ret, opt;
-	struct optstate ost = {NULL, 0, '\0', FALSE, FALSE};
+	struct optstate ost = {0};
 #ifndef NOMOUSE
 	mmask_t mask;
 	char *middle_click_env = xgetenv(env_cfg[NNN_MCLICK], "\0");
@@ -14436,6 +14425,24 @@ int main(int argc, char *argv[])
 		return ret;
 	if ((ret = parse_opts(argc, argv, &ost)) != -1)
 		return ret;
+
+	/* Only touch the final -p destination, after command line overrides. */
+	if (ost.pickfile && strcmp(ost.pickfile, "-") != 0) {
+		fd = open(ost.pickfile, O_WRONLY | O_CREAT, 0600);
+		if (fd == -1) {
+			xerror();
+			return EXIT_FAILURE;
+		}
+
+		close(fd);
+		selpath = abspath(ost.pickfile, NULL, NULL);
+		if (!selpath) {
+			xerror();
+			return EXIT_FAILURE;
+		}
+
+		unlink(selpath);
+	}
 
 	arg = ost.arg;
 	int sort = ost.sort, pkey = ost.pkey;
