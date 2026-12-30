@@ -207,7 +207,7 @@ ________ + ___________________________________________
  c       | Connect to a remote host over SSHFS
  u       | Unmount a remote host or archive
  t, ^T   | Sort toggles (see SORTING)
- T       | Set the time type: access, change, modified
+ T       | Set the time type: access, change, modified, added
  s       | Manage sessions
  0       | Lock the terminal
  ^L      | Redraw the screen
@@ -535,8 +535,8 @@ ____ + ________________________
 .Ed
 .Sh SORTING
 .Nm
-will always show the directories first, followed by the files. String
-order is always case-insensitive.
+will show the directories first, followed by the files, except when sorted by time, where
+both are mixed. String order is always case-insensitive.
 .Pp
 The sort key can be set either with the \fB-T\fR program option, or
 interactively using \fBt\fR. The following options are available:
@@ -561,6 +561,9 @@ access, last time the file was accessed.
 change, last time the metadata of the file was changed (e.g. permissions).
 .It Ic m
 modified, last time the content of the file was changed (default).
+.It Ic d
+added, when the file was added to its directory, as \fIDate Added\fR in Finder (macOS). Volumes that
+do not record it show the change time.
 .El
 .It Ic v
 version, sorts by filename while treating digit characters numerically.
@@ -885,6 +888,7 @@ _______________ + ________________________________ + _________________
  Focus          | Reload on switching back to nnn  | \fBGIT STATUS\fR
  Dir disk usage | D sizes dirs on demand           | \fBKEYBINDS\fR
  Sorting        | t sets a key, T S E reverse      | \fBSORTING\fR
+ Time sort      | Folders mixed in, Date Added     | \fBSORTING\fR
  Open with      | o: GUI/CLI choice, not found     | \fBKEYBINDS\fR
  Command prompt | Shell name; zsh history recall   | \fBKEYBINDS\fR
  Archives       | z, and l o x m on Enter          | \fBARCHIVES\fR

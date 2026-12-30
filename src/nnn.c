@@ -48,6 +48,9 @@
 #include <sys/stat.h>
 #include <sys/utsname.h>
 #include <sys/statvfs.h>
+#ifdef __APPLE__
+#include <sys/attr.h>
+#endif
 #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__) || defined(__DragonFly__)
 #include <sys/types.h>
 #include <sys/event.h>
@@ -432,7 +435,7 @@ typedef struct {
 	uint_t fuzzy      : 1;  /* Use fuzzy filters */
 	uint_t regex      : 1;  /* Use regex filters */
 	uint_t x11        : 1;  /* Copy to system clipboard, show notis, xterm title */
-	uint_t timetype   : 2;  /* Time sort type (0: access, 1: change, 2: modification) */
+	uint_t timetype   : 2;  /* Time sort type (0: access, 1: change, 2: modification, 3: added) */
 	uint_t cliopener  : 1;  /* All-CLI app opener */
 	uint_t waitedit   : 1;  /* For ops that can't be detached, used EDITOR */
 	uint_t rollover   : 1;  /* Roll over at edges */
@@ -447,7 +450,6 @@ typedef struct {
 typedef struct {
 	uint_t autofifo   : 1;  /* Auto-create NNN_FIFO */
 	uint_t autonext   : 1;  /* Auto-advance on file open */
-	uint_t dircolor   : 1;  /* Current status of dir color */
 	uint_t dirctx     : 1;  /* Show dirs in context color */
 	uint_t duinit     : 1;  /* Initialize disk usage */
 	uint_t fifomode   : 1;  /* FIFO notify mode: 0: preview, 1: explorer */
@@ -987,6 +989,14 @@ static const char * const envs[] = {
 #define T_ACCESS 0
 #define T_CHANGE 1
 #define T_MOD    2
+#define T_ADDED  3 /* macOS Finder's Date Added */
+
+/* Keys of the time types, in the order of their values */
+#ifdef __APPLE__
+#define TIME_KEYS "acmd"
+#else
+#define TIME_KEYS "acm"
+#endif
 
 /* Platform-agnostic nanosecond timestamp accessors */
 #ifdef __APPLE__
@@ -1879,7 +1889,7 @@ static void printerr(int linenum)
 }
 
 /* Prompts written as 'k'ey options separated by /, with the default in [] */
-static char timeprompt[40]; /* Time type choices; the current one is the default */
+static char timeprompt[48]; /* Time type choices; the current one is the default */
 static char sortprompt[100]; /* Sort choices; the current one is the default */
 static bool sortagain; /* Ask for the next sort key again once the list is redrawn (t stays open until Esc) */
 
@@ -4628,13 +4638,21 @@ static void resetfilter(int *presel)
 	}
 }
 
+/* Directories go first, except in time order */
+static int dirfirstcmp(const struct entry *pa, const struct entry *pb)
+{
+	return cfg.timeorder ? 0 : IS_DIR_OR_DIRLNK(pb) - IS_DIR_OR_DIRLNK(pa);
+}
+
 static int entrycmp(const void *va, const void *vb)
 {
 	const struct entry *pa = (pEntry)va;
 	const struct entry *pb = (pEntry)vb;
 
-	if (IS_DIR_OR_DIRLNK(pb) != IS_DIR_OR_DIRLNK(pa))
-		return IS_DIR_OR_DIRLNK(pb) ? 1 : -1;
+	int dirs = dirfirstcmp(pa, pb);
+
+	if (dirs)
+		return dirs;
 
 	/* Sort based on specified order */
 	if (cfg.timeorder) {
@@ -4680,10 +4698,9 @@ static int entrycmp(const void *va, const void *vb)
 
 static int reventrycmp(const void *va, const void *vb)
 {
-	if (IS_DIR_OR_DIRLNK((pEntry)vb) != IS_DIR_OR_DIRLNK((pEntry)va))
-		return IS_DIR_OR_DIRLNK((pEntry)vb) ? 1 : -1;
+	int dirs = dirfirstcmp((pEntry)va, (pEntry)vb);
 
-	return -entrycmp(va, vb);
+	return dirs ? dirs : -entrycmp(va, vb);
 }
 
 static int (*entrycmpfn)(const void *va, const void *vb) = &entrycmp;
@@ -4886,7 +4903,7 @@ static int getorderstr(char *sort)
 		sort[i++] = 'H';
 
 	if (cfg.timeorder)
-		sort[i++] = (cfg.timetype == T_MOD) ? 'M' : ((cfg.timetype == T_ACCESS) ? 'A' : 'C');
+		sort[i++] = "ACMD"[cfg.timetype];
 	else if (cfg.sizeorder)
 		sort[i++] = 'S';
 	else if (cfg.extnorder)
@@ -6169,15 +6186,6 @@ static void set_git_status(char status[][5], uint_t nr)
 		git_statuses.show = TRUE;
 }
 
-static void resetdircolor(int flags)
-{
-	/* Directories are always shown on top, clear the color when moving to first file */
-	if (g_state.dircolor && !(flags & DIR_OR_DIRLNK)) {
-		attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-		g_state.dircolor = 0;
-	}
-}
-
 /*
  * Replace escape characters in a string with '?'
  * Adjust string length to maxcols if > 0;
@@ -6776,6 +6784,14 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 	bool ign = ent->flags & FILE_IGNORED;
 	int dim = ign ? (A_DIM | A_ITALIC) : 0;
 
+	/* The old color scheme colors the whole line of a directory */
+	if (g_state.oldcolor) {
+		if (ent->flags & DIR_OR_DIRLNK)
+			attron(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
+		else
+			attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
+	}
+
 	if (cfg.showdetail) {
 		int type = ent->mode & S_IFMT;
 		const char *sz = detail_size(ent);
@@ -6791,8 +6807,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 			addch(' ');
 		if (!ypill && !yicon)
 			addch(' ');
-		attrs = g_state.oldcolor ? (resetdircolor(ent->flags), A_DIM)
-					 : (fcolors[C_MIS] ? COLOR_PAIR(C_MIS) : 0);
+		attrs = g_state.oldcolor ? A_DIM : (fcolors[C_MIS] ? COLOR_PAIR(C_MIS) : 0);
 		attrs |= dim;
 		/* Time and size colors fall back to the details color */
 		int tattrs = (!g_state.oldcolor && fcolors[C_TIM]) ? (int)COLOR_PAIR(C_TIM) | dim : attrs;
@@ -6873,9 +6888,7 @@ static void printent(int pdents_index, uint_t namecols, bool sel)
 
 	addch((ent->flags & FILE_SELECTED) ? '+' | A_REVERSE : ' ');
 
-	if (g_state.oldcolor)
-		resetdircolor(ent->flags);
-	else {
+	if (!g_state.oldcolor) {
 		if (ent->flags & FILE_MISSING)
 			color_pair = C_MIS;
 		if (color_pair && fcolors[color_pair])
@@ -9603,6 +9616,24 @@ static void du_wait(void)
 	pthread_mutex_unlock(&running_mutex);
 }
 
+#ifdef __APPLE__
+/* Keeps the change time on volumes that do not record when an entry was added */
+static void get_added_time(int fd, const char *name, struct entry *dentp)
+{
+	struct attrlist al = {.bitmapcount = ATTR_BIT_MAP_COUNT, .commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ADDEDTIME};
+	struct __attribute__((packed, aligned(4))) {
+		uint32_t len;
+		attribute_set_t got;
+		struct timespec added;
+	} buf;
+
+	if (!getattrlistat(fd, name, &al, &buf, sizeof(buf), FSOPT_NOFOLLOW) && (buf.got.commonattr & ATTR_CMN_ADDEDTIME)) {
+		dentp->sec = buf.added.tv_sec;
+		dentp->nsec = (uint_t)buf.added.tv_nsec;
+	}
+}
+#endif
+
 /* Skip self and parent */
 static inline bool selforparent(const char *path)
 {
@@ -9810,6 +9841,10 @@ static int dentfill(char *path, struct entry **ppdents)
 		} else {
 			dentp->sec = sb.st_ctime;
 			dentp->nsec = NSEC_CTIME(sb);
+#ifdef __APPLE__
+			if (cfg.timetype == T_ADDED)
+				get_added_time(fd, namep, dentp);
+#endif
 		}
 
 		if ((gtimesecs - sb.st_mtime <= 300) || (gtimesecs - sb.st_ctime <= 300))
@@ -10476,24 +10511,25 @@ static void build_sortprompt(void)
 static bool set_time_type(int *presel)
 {
 	bool ret = FALSE;
-	const char curkey = cfg.timetype == T_MOD ? 'm' : (cfg.timetype == T_ACCESS ? 'a' : 'c');
+	static const char * const names[] = {"'a'ccess", "'c'hange", "'m'od", "a'd'ded"};
+	size_t len = 0;
 
-	snprintf(timeprompt, sizeof(timeprompt), "%s'a'ccess%s/%s'c'hange%s/%s'm'od%s?",
-		 curkey == 'a' ? "[" : "", curkey == 'a' ? "]" : "",
-		 curkey == 'c' ? "[" : "", curkey == 'c' ? "]" : "",
-		 curkey == 'm' ? "[" : "", curkey == 'm' ? "]" : "");
+	for (uint_t i = 0; i < sizeof(TIME_KEYS) - 1; ++i)
+		len += snprintf(timeprompt + len, sizeof(timeprompt) - len,
+				i == cfg.timetype ? "%s[%s]" : "%s%s", i ? "/" : "", names[i]);
+	xstrsncpy(timeprompt + len, "?", sizeof(timeprompt) - len);
 
-	int r = get_input_in(timeprompt, "acm\r");
+	int r = get_input_in(timeprompt, TIME_KEYS "\r");
 
 	if (r == '\r') /* Enter picks the current one */
-		r = (uchar_t)curkey;
+		r = (uchar_t)TIME_KEYS[cfg.timetype];
 
 	if (r == ESC) {
 		cancelled();
 		return FALSE;
 	}
 
-	r = (r == 'm') ? T_MOD : ((r == 'a') ? T_ACCESS : T_CHANGE);
+	r = (int)(strchr(TIME_KEYS, r) - TIME_KEYS);
 	if (cfg.timetype != r) {
 		cfg.timetype = r;
 
@@ -11307,38 +11343,20 @@ static int adjust_cols(int n)
 
 static void draw_line(int ncols)
 {
-	bool dir = FALSE;
-
 	ncols = adjust_cols(ncols);
 
 	/* The rows are blanked and flushed before they are drawn: hide that, or they flicker */
 	term_write(SYNC_BEGIN);
 
-	if (g_state.oldcolor && (pdents[last].flags & DIR_OR_DIRLNK)) {
-		attron(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-		dir = TRUE;
-	}
-
 	move(2 + last - curscroll, 0);
 	macos_icons_hack();
 	printent(last, ncols, FALSE);
-
-	if (g_state.oldcolor && (pdents[cur].flags & DIR_OR_DIRLNK)) {
-		if (!dir)  {/* First file is not a directory */
-			attron(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-			dir = TRUE;
-		}
-	} else if (dir) { /* Second file is not a directory */
-		attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-		dir = FALSE;
-	}
 
 	move(2 + cur - curscroll, 0);
 	macos_icons_hack();
 	printent(cur, ncols, TRUE);
 
-	/* Must reset e.g. no files in dir */
-	if (dir)
+	if (g_state.oldcolor)
 		attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
 
 	markhovered();
@@ -11608,11 +11626,6 @@ static void redraw(char *path)
 #endif
 	}
 
-	if (g_state.oldcolor) {
-		attron(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-		g_state.dircolor = 1;
-	}
-
 	int onscreen = MIN(ONSCREEN + curscroll, ndents);
 	int len = scanselforpath(path, FALSE);
 
@@ -11629,11 +11642,8 @@ static void redraw(char *path)
 		printent(i, ncols, i == cur);
 	}
 
-	/* Must reset e.g. no files in dir */
-	if (g_state.dircolor) {
+	if (g_state.oldcolor)
 		attroff(COLOR_PAIR(cfg.curctx + 1) | A_BOLD);
-		g_state.dircolor = 0;
-	}
 
 	/* Go to last entry */
 	if (onscreen < ndents) {
