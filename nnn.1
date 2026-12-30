@@ -866,6 +866,7 @@ _______________ + ________________________________ + _________________
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
  Delete prompt  | Enter picks Sel                  | \fBCHOICE PROMPTS\fR
+ Image formats  | P draws SVG, AVIF, JXL and QOI   | \fBPREVIEW PANE\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Column, branch, tracked-only view| \fBGIT STATUS\fR
@@ -934,7 +935,7 @@ does not need: the listing on screen plus one (\fBNNN_LISTCOLS\fR, set for plugi
 .Sh PREVIEW PANE
 \fBP\fR shows the hovered file next to the listing. Images and videos are drawn with \fBchafa\fR, as pixels in
 kitty, Ghostty, WezTerm and Rex, else as colored block characters (256 colors where the terminal has no
-truecolor). PNG, JPEG, GIF (first frame), WebP and TIFF are read directly. Camera RAW files show the JPEG
+truecolor). PNG, JPEG, GIF (first frame), WebP, TIFF, SVG, AVIF, JPEG XL and QOI are read directly. Camera RAW files show the JPEG
 inside them, by \fBexiftool\fR, else \fBsips\fR. A PDF shows its first page, by \fBpdftoppm\fR from poppler. EPUB,
 AZW3, AZW and MOBI books show their cover, by \fBebook-meta\fR from calibre. \fBmutool\fR from MuPDF is the
 next choice for both, and then \fBsips\fR on macOS for a PDF. HEIC and BMP files need \fBsips\fR (macOS). A video shows a frame, by

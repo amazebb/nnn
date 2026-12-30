@@ -3405,7 +3405,8 @@ static bool has_ext(const char *path, const char * const exts[], size_t n)
 
 #define HAS_EXT(path, list) has_ext(path, list, ELEMENTS(list))
 
-static const char * const imgexts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff"};
+static const char * const imgexts[] = {"png", "jpg", "jpeg", "gif", "webp", "tif", "tiff", "svg",
+	"avif", "jxl", "qoi"};
 static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw", "dng", "orf",
 	"raf", "rw2", "rwl", "pef", "srw", "srf", "sr2", "3fr", "erf", "kdc", "mrw", "raw", "x3f",
 	"dcr", "iiq"};
