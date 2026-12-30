@@ -304,6 +304,7 @@
 #define F_WINDOW  0x200 /* Show the contents in a floating window */
 #define F_CLI     (F_NORMAL | F_MULTI)
 #define F_SILENT  (F_CLI | F_NOTRACE)
+#define F_QUIET   (F_NOTRACE | F_NOSTDIN) /* No output, curses stays up */
 
 /* Version compare macros */
 /*
@@ -3769,11 +3770,15 @@ static bool xrm(char * const fpath, bool use_trash)
 		char rm_opts[5] = "-vr\0";
 
 		rm_opts[3] = r;
-		spawn("rm", rm_opts, "--", fpath, F_NORMAL | F_CHKRTN);
+		spawn("rm", rm_opts, "--", fpath, F_QUIET);
 	} else
-		spawn(trashcmd, fpath, NULL, NULL, F_NORMAL | F_MULTI);
+		spawn(trashcmd, fpath, NULL, NULL, F_QUIET | F_MULTI);
 
-	return (access(fpath, F_OK) == -1); /* File is removed */
+	if (access(fpath, F_OK) == -1) /* File is removed */
+		return TRUE;
+
+	printmsg(use_trash ? "Trash failed!" : "Delete failed!");
+	return FALSE;
 }
 
 static void xrmfromsel(char *path, char *fpath)
@@ -3950,9 +3955,14 @@ static bool cpmvrm_selection(enum action sel, char *path)
 		}
 	}
 
-	if (sel != SEL_CPMVAS && spawn(utils[UTIL_SH_EXEC], g_buf, NULL, NULL, F_CLI | F_CHKRTN)) {
-		printmsg(messages[MSG_FAILED]);
-		return FALSE;
+	if (sel != SEL_CPMVAS) {
+		bool del = sel == SEL_TRASH || sel == SEL_RM_RF;
+
+		if (spawn(utils[UTIL_SH_EXEC], g_buf, NULL, NULL, del ? F_QUIET | F_MULTI : F_CLI | F_CHKRTN)) {
+			printmsg(!del ? messages[MSG_FAILED]
+				 : sel == SEL_TRASH && trashcmd ? "Trash failed!" : "Delete failed!");
+			return FALSE;
+		}
 	}
 
 	/* Clear selection */

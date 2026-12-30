@@ -813,6 +813,8 @@ With a selection, \fBx\fR and \fBX\fR first ask \fBCurrent\fR or \fBSel\fR, and 
 \fBx\fR and \fBX\fR on a single file end the prompt with \fB[y/n]\fR. With a selection,
 the files are listed in a popup titled with the count: \fBy\fR deletes (or trashes with
 \fBNNN_TRASH\fR), \fBn\fR, \fBq\fR or \fBEsc\fR cancels.
+The screen stays up while the files are deleted. A failed delete
+shows only \fBTrash failed!\fR or \fBDelete failed!\fR, with no reason.
 .Sh GIT STATUS
 .Nm
 shows git status by running the \fBgit\fR program, which has to be installed. It links no git library into
@@ -866,6 +868,7 @@ _______________ + ________________________________ + _________________
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
  Delete prompt  | Enter picks Sel                  | \fBCHOICE PROMPTS\fR
+ Delete         | No screen flicker                | \fBCHOICE PROMPTS\fR
  Image formats  | P draws SVG, AVIF, JXL and QOI   | \fBPREVIEW PANE\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
