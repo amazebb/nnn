@@ -3511,8 +3511,10 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 }
 
 #ifdef __APPLE__
+static const char * const pdfexts[] = {"pdf"};
+
 /*
- * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF and JXL are decoded by macOS and sent as kitty graphics by nnn itself, run
+ * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW and PDF are decoded by macOS and sent as kitty graphics by nnn itself, run
  * again as a child (the frameworks are not safe after a plain fork) on the pipe chafa would use.
  */
 #define KITTY_IMAGE_ARG "--kitty-image" /* Then: file, pane width and height in pixels, then in cells */
@@ -3567,42 +3569,103 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 						 : (int)(((int64_t)side * ph + h - 1) / h);
 }
 
-/* The child: argv is what follows KITTY_IMAGE_ARG */
-static int kitty_image(char **argv)
+/* The first page of a PDF as cropped: its size upright in full, and scaled into pw x ph pixels in w and h */
+static CGPDFPageRef kitty_page(CFURLRef url, int pw, int ph, CGRect *full, size_t *w, size_t *h)
 {
-	const int pw = atoi(argv[1]), ph = atoi(argv[2]), cols = atoi(argv[3]), rows = atoi(argv[4]);
+	CGPDFDocumentRef doc = CGPDFDocumentCreateWithURL(url);
+	CGPDFPageRef page = doc ? CGPDFDocumentGetPage(doc, 1) : NULL;
+
+	if (!page)
+		return NULL;
+
+	const CGRect box = CGPDFPageGetBoxRect(page, kCGPDFCropBox);
+	const bool turned = CGPDFPageGetRotationAngle(page) % 180;
+	const CGFloat bw = turned ? box.size.height : box.size.width, bh = turned ? box.size.width : box.size.height;
+
+	if (bw <= 0 || bh <= 0)
+		return NULL;
+
+	const CGFloat scale = MIN(pw / bw, ph / bh);
+
+	*full = CGRectMake(0, 0, bw, bh);
+	*w = (size_t)MAX(1, bw * scale);
+	*h = (size_t)MAX(1, bh * scale);
+	return page;
+}
+
+/* An image no larger than it is shown in pw x ph pixels, upright */
+static CGImageRef kitty_decode(CFURLRef url, int pw, int ph, bool raw)
+{
 	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png"), CFSTR("public.heic"), CFSTR("public.heif"),
 			       CFSTR("com.compuserve.gif"), CFSTR("com.microsoft.bmp"), CFSTR("public.tiff"),
-			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl")};
+			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl"),
+			       CFSTR("com.adobe.raw-image"), CFSTR("com.canon.cr2-raw-image"), CFSTR("com.canon.cr3-raw-image"),
+			       CFSTR("com.canon.crw-raw-image"), CFSTR("com.canon.tif-raw-image"), CFSTR("com.nikon.raw-image"),
+			       CFSTR("com.nikon.nrw-raw-image"), CFSTR("com.sony.raw-image"), CFSTR("com.sony.arw-raw-image"),
+			       CFSTR("com.sony.sr2-raw-image"), CFSTR("com.fuji.raw-image"), CFSTR("com.olympus.raw-image"),
+			       CFSTR("com.olympus.or-raw-image"), CFSTR("com.olympus.sr-raw-image"),
+			       CFSTR("com.panasonic.raw-image"), CFSTR("com.panasonic.rw2-raw-image"),
+			       CFSTR("com.leica.raw-image"), CFSTR("com.leica.rwl-raw-image"), CFSTR("com.pentax.raw-image"),
+			       CFSTR("com.samsung.raw-image"), CFSTR("com.hasselblad.3fr-raw-image"),
+			       CFSTR("com.epson.raw-image"), CFSTR("com.kodak.raw-image"),
+			       CFSTR("com.konicaminolta.raw-image"), CFSTR("com.phaseone.raw-image")};
 
 	if (__builtin_available(macOS 14.2, *)) /* No other decoder sees an untrusted file */
 		CGImageSourceSetAllowableTypes(CFArrayCreate(NULL, types, ELEMENTS(types), &kCFTypeArrayCallBacks));
 
-	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[0], strlen(argv[0]), FALSE);
-	CGImageSourceRef src = url ? CGImageSourceCreateWithURL(url, NULL) : NULL;
+	CGImageSourceRef src = CGImageSourceCreateWithURL(url, NULL);
 
 	if (!src)
-		return EXIT_FAILURE;
+		return NULL;
 
 	const int max = kitty_fit(src, pw, ph);
-	const void *keys[] = {kCGImageSourceCreateThumbnailFromImageAlways, kCGImageSourceCreateThumbnailWithTransform,
-			      kCGImageSourceThumbnailMaxPixelSize};
+	/* RAW: the camera's preview if there is one, decoding the sensor data is slow */
+	const void *keys[] = {raw ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways,
+			      kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize};
 	const void *vals[] = {kCFBooleanTrue, kCFBooleanTrue, CFNumberCreate(NULL, kCFNumberIntType, &max)};
 	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
 						  &kCFTypeDictionaryValueCallBacks);
-	CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
 
-	if (!img)
+	return CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
+}
+
+/* The child: argv is what follows KITTY_IMAGE_ARG */
+static int kitty_image(char **argv)
+{
+	const int pw = atoi(argv[1]), ph = atoi(argv[2]), cols = atoi(argv[3]), rows = atoi(argv[4]);
+	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[0], strlen(argv[0]), FALSE);
+	CGPDFPageRef page = NULL;
+	CGImageRef img = NULL;
+	CGRect full = CGRectZero;
+	size_t w = 0, h = 0;
+
+	if (!url)
+		return EXIT_FAILURE;
+	if (HAS_EXT(argv[0], pdfexts))
+		page = kitty_page(url, pw, ph, &full, &w, &h);
+	else if ((img = kitty_decode(url, pw, ph, HAS_EXT(argv[0], rawexts)))) {
+		w = CGImageGetWidth(img);
+		h = CGImageGetHeight(img);
+	}
+	if (!page && !img)
 		return EXIT_FAILURE;
 
-	const size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img), len = w * h * 4;
+	const size_t len = w * h * 4;
 	uint8_t *px = calloc(1, len);
 	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
 						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
 
 	if (!ctx)
 		return EXIT_FAILURE;
-	CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+	if (page) {
+		CGContextSetRGBFillColor(ctx, 1, 1, 1, 1); /* Paper */
+		CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+		/* The page transform never enlarges, so scale here */
+		CGContextScaleCTM(ctx, w / full.size.width, h / full.size.height);
+		CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(page, kCGPDFCropBox, full, 0, true));
+		CGContextDrawPDFPage(ctx, page);
+	} else
+		CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
 
 	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
 		if (p[3] && p[3] != 255)
@@ -3622,14 +3685,16 @@ static int kitty_image(char **argv)
 static bool kitty_argv(char **a)
 {
 	static const char * const exts[] = {"png", "jpg", "jpeg", "heic", "heif", "gif", "bmp", "tif", "tiff",
-		"webp", "avif", "jxl"};
+		"webp", "avif", "jxl", "pdf"};
+	static const char * const nodecode[] = {"x3f"}; /* RAW that macOS cannot read */
 	static char self[PATH_MAX], num[4][12];
 	const char *env = getenv("NNN_IMAGEIO");
 	uint32_t size = sizeof(self);
 	struct winsize ws = {0};
 
 	if (!env || strcmp(env, "1") || !imgkitty || thumbs.n || getenv("TMUX")
-	    || !HAS_EXT(imgpath, exts) || _NSGetExecutablePath(self, &size))
+	    || !(HAS_EXT(imgpath, exts) || (HAS_EXT(imgpath, rawexts) && !HAS_EXT(imgpath, nodecode)))
+	    || _NSGetExecutablePath(self, &size))
 		return FALSE;
 
 	/* Without pixel sizes, assume cells of 8x16 */
