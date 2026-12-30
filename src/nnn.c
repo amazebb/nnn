@@ -13163,7 +13163,7 @@ nochange:
 		case SEL_RM_RF:
 		{
 			if ((sel == SEL_TRASH) || (sel == SEL_RM_RF)) {
-				r = get_cur_or_sel(MSG_CUR_SEL_OPTS);
+				r = get_cur_or_sel(MSG_CUR_SEL_S);
 				if (!r) {
 					goto statusbar_nochange;
 				}

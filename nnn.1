@@ -809,6 +809,7 @@ On macOS \fBf\fR uses GNU \fBstat\fR from Homebrew coreutils
 \fBEnter\fR opens the editor on a blank path list, \fBq\fR or \fBEsc\fR cancels
 without opening it.
 .Pp
+With a selection, \fBx\fR and \fBX\fR first ask \fBCurrent\fR or \fBSel\fR, and \fBEnter\fR picks \fBSel\fR.
 \fBx\fR and \fBX\fR on a single file end the prompt with \fB[y/n]\fR. With a selection,
 the files are listed in a popup titled with the count: \fBy\fR deletes (or trashes with
 \fBNNN_TRASH\fR), \fBn\fR, \fBq\fR or \fBEsc\fR cancels.
@@ -864,6 +865,7 @@ _______________ + ________________________________ + _________________
  Applied filter | Shown in the status line         | \fBFILTERS\fR
  Choice prompts | Pills, Left/Right to select      | \fBCHOICE PROMPTS\fR
  Prompts        | Esc cancels, other keys ignored  | \fBCHOICE PROMPTS\fR
+ Delete prompt  | Enter picks Sel                  | \fBCHOICE PROMPTS\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Column, branch, tracked-only view| \fBGIT STATUS\fR
