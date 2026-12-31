@@ -3440,7 +3440,7 @@ static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /*
 #ifdef __APPLE__
 static const char * const epubexts[] = {"epub"};
 /* NNN_IMAGEIO asks Quick Look for these and rawexts */
-static const char * const quickexts[] = {"pdf", "epub", "heic", "heif"};
+static const char * const quickexts[] = {"pdf", "epub", "heic", "heif", "svg"};
 #endif
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
@@ -3531,7 +3531,7 @@ static bool kitty_term(void)
 
 #ifdef __APPLE__
 /*
- * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, PDF, epub covers and video frames
+ * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, SVG, PDF, epub covers and video frames
  * are decoded by macOS and sent as kitty graphics by nnn itself, run again as a child (the
  * frameworks are not safe after a plain fork) on the pipe chafa would use.
  */
@@ -3764,7 +3764,7 @@ static bool kitty_enabled(void)
 
 static bool kitty_reads(const char *path)
 {
-	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
+	static const char * const unread[] = {"qoi", "x3f"}; /* macOS cannot */
 
 	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, quickexts));
 }
