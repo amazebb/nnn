@@ -85,10 +85,12 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 <input type="radio" name="ls" id="ls-0" checked><label for="ls-0">Git</label>
 <input type="radio" name="ls" id="ls-1"><label for="ls-1">Detail</label>
 <input type="radio" name="ls" id="ls-2"><label for="ls-2">Folder sizes</label>
+<input type="radio" name="ls" id="ls-3"><label for="ls-3">Find below</label>
 <div class="tab-panels">
 <figure class="shot tab-panel"><img class="th-light" src="img/list-git-light.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, light theme" loading="lazy"><img class="th-dark" src="img/list-git-dark.png" width="900" height="405" alt="nnn listing a folder in a git repository: branch and change counts on the top line, status marks beside changed files, dark theme" loading="lazy"><figcaption>Git status on the top line and beside changed files. Press i to cycle it on, tracked files only, and off</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/list-detail-light.png" width="900" height="405" alt="nnn in the detail view with dates, permissions and sizes, light theme" loading="lazy"><img class="th-dark" src="img/list-detail-dark.png" width="900" height="405" alt="nnn in the detail view with dates, permissions and sizes, dark theme" loading="lazy"><figcaption>The detail view: compact dates, a clock on young entries, permissions with M and a size column that fits</figcaption></figure>
 <figure class="shot tab-panel"><img class="th-light" src="img/list-du-light.png" width="900" height="405" alt="nnn with sizes shown for folders after pressing D, light theme" loading="lazy"><img class="th-dark" src="img/list-du-dark.png" width="900" height="405" alt="nnn with sizes shown for folders after pressing D, dark theme" loading="lazy"><figcaption>D sizes folders on demand</figcaption></figure>
+<figure class="shot tab-panel"><img class="th-light" src="img/list-find-light.png" width="900" height="405" alt="nnn finding files below the current folder: the typed text at the top, matching paths in the subfolders listed under it, light theme" loading="lazy"><img class="th-dark" src="img/list-find-dark.png" width="900" height="405" alt="nnn finding files below the current folder: the typed text at the top, matching paths in the subfolders listed under it, dark theme" loading="lazy"><figcaption>Ctrl+K finds everything below as you type</figcaption></figure>
 </div></div>
 
 ## Plugins {#plugins}
