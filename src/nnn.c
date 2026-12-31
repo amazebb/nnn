@@ -52,6 +52,7 @@
 #include <sys/attr.h>
 #include <sys/ioctl.h>
 #include <mach-o/dyld.h>
+#include <sys/mman.h>
 #include <ImageIO/ImageIO.h>
 #include <dispatch/dispatch.h>
 #endif
@@ -3392,6 +3393,10 @@ static bool img_reap(void)
 	return !status && imglen; /* Failed or killed: it may be cut off */
 }
 
+#ifdef __APPLE__
+static void kitty_shm_drop(void);
+#endif
+
 static void img_cancel(void)
 {
 	imgpending = FALSE;
@@ -3406,6 +3411,9 @@ static void img_cancel(void)
 
 static void img_clear(void)
 {
+#ifdef __APPLE__
+	kitty_shm_drop();
+#endif
 	img_cancel();
 	if (!imgshown)
 		return;
@@ -3532,34 +3540,121 @@ static bool kitty_term(void)
 #ifdef __APPLE__
 /*
  * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, SVG, PDF, epub covers and video frames
- * are decoded by macOS and sent as kitty graphics by nnn itself, run again as a child (the
- * frameworks are not safe after a plain fork) on the pipe chafa would use.
+ * are decoded by macOS in nnn run again as a child (the frameworks are not safe after a plain
+ * fork), on the pipe chafa would use. nnn sends the pixels on as kitty graphics.
  */
 /* Then: cell width and height in pixels, box width and height in cells, grid columns (0: one image), pane column, files */
 #define KITTY_IMAGE_ARG "--kitty-image"
 #define KITTY_CHUNK 3072 /* Bytes per chunk, 4096 in base64 */
 
-static void kitty_send(const uint8_t *data, size_t len, const char *keys)
+/* What the child writes for each image, its pixels following; chafa output never starts with a NUL */
+#define KITTY_MAGIC "\0img"
+
+struct kitty_rec {
+	char magic[4];
+	int row, col; /* Where to draw it, row 0 for where the cursor is */
+	size_t len;
+	char keys[96];
+};
+
+/* Shared memory named for the last images sent: the terminal removes what it reads */
+static uint_t shmfirst, shmnext;
+
+static void kitty_shm_name(char *name, size_t size, uint_t seq)
+{
+	snprintf(name, size, "/nnn.%d.%u", (int)getpid(), seq);
+}
+
+static void kitty_shm_drop(void)
+{
+	char name[32];
+
+	for (; shmfirst != shmnext; ++shmfirst) {
+		kitty_shm_name(name, sizeof(name), shmfirst);
+		shm_unlink(name);
+	}
+}
+
+static void kitty_base64(const uint8_t *p, size_t n, char *out)
 {
 	static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	char out[KITTY_CHUNK / 3 * 4];
+
+	for (size_t i = 0; i < n; i += 3) {
+		uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+
+		*out++ = b64[v >> 18];
+		*out++ = b64[v >> 12 & 63];
+		*out++ = i + 1 < n ? b64[v >> 6 & 63] : '=';
+		*out++ = i + 2 < n ? b64[v & 63] : '=';
+	}
+	*out = '\0';
+}
+
+/* The pixels as shared memory only the name of which is sent; FALSE if it cannot be made */
+static bool kitty_send_shm(const char *data, size_t len, const char *keys)
+{
+	char name[32], b64[48], seq[192];
+
+	kitty_shm_name(name, sizeof(name), shmnext++); /* A leftover of this name must not stop the next */
+
+	int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
+
+	if (fd < 0)
+		return FALSE;
+
+	void *mem = !ftruncate(fd, len) ? mmap(NULL, len, PROT_WRITE, MAP_SHARED, fd, 0) : MAP_FAILED;
+
+	close(fd);
+	if (mem == MAP_FAILED) {
+		shm_unlink(name);
+		return FALSE;
+	}
+	memcpy(mem, data, len);
+	munmap(mem, len);
+	kitty_base64((const uint8_t *)name, strlen(name), b64);
+	snprintf(seq, sizeof(seq), "\033_G%s,t=s,S=%zu;%s\033\\", keys, len, b64);
+	term_write(seq);
+	return TRUE;
+}
+
+/* The pixels in the escape sequences themselves, for a terminal on another machine */
+static void kitty_send(const char *data, size_t len, const char *keys)
+{
+	char out[KITTY_CHUNK / 3 * 4 + 1], seq[128];
 
 	for (size_t off = 0; off < len; off += KITTY_CHUNK) {
-		size_t n = MIN(len - off, KITTY_CHUNK), o = 0;
-		const uint8_t *p = data + off;
+		size_t n = MIN(len - off, KITTY_CHUNK);
 
-		for (size_t i = 0; i < n; i += 3) {
-			uint32_t v = (uint32_t)p[i] << 16 | (i + 1 < n ? p[i + 1] << 8 : 0) | (i + 2 < n ? p[i + 2] : 0);
+		snprintf(seq, sizeof(seq), "\033_G%s%sm=%d;", off ? "" : keys, off ? "" : ",", off + n < len);
+		term_write(seq);
+		kitty_base64((const uint8_t *)data + off, n, out);
+		term_write(out);
+		term_write("\033\\");
+	}
+}
 
-			out[o++] = b64[v >> 18];
-			out[o++] = b64[v >> 12 & 63];
-			out[o++] = i + 1 < n ? b64[v >> 6 & 63] : '=';
-			out[o++] = i + 2 < n ? b64[v & 63] : '=';
+/* Draw what the child wrote; shared memory where the terminal is known to read it and is here */
+static void kitty_show(const char *buf, size_t len)
+{
+	const char *term = getenv("TERM_PROGRAM");
+	const bool shm = !getenv("SSH_CONNECTION") && !getenv("SSH_TTY") && kitty_term()
+			 && !(term && !strcmp(term, "WezTerm")); /* Not tried there */
+	struct kitty_rec rec;
+
+	kitty_shm_drop();
+	for (size_t off = 0; off + sizeof(rec) <= len; off += rec.len) {
+		memcpy(&rec, buf + off, sizeof(rec));
+		off += sizeof(rec);
+		if (rec.len > len - off)
+			return;
+		if (rec.row) {
+			char seq[32];
+
+			snprintf(seq, sizeof(seq), "\033[%d;%dH", rec.row, rec.col);
+			term_write(seq);
 		}
-		/* q=2: no replies, they would arrive as key presses */
-		printf("\033_G%s%sm=%d;", off ? "" : keys, off ? "" : ",", off + n < len);
-		fwrite(out, 1, o, stdout);
-		fputs("\033\\", stdout);
+		if (!shm || !kitty_send_shm(buf + off, rec.len, rec.keys))
+			kitty_send(buf + off, rec.len, rec.keys);
 	}
 }
 
@@ -3736,19 +3831,24 @@ static int kitty_image(int argc, char **argv)
 
 		/* Give only the side that limits the fit: the terminal keeps the aspect ratio for the other */
 		const bool wide = t->w * t->ph > t->h * t->pw;
-		char keys[96];
-		int len = snprintf(keys, sizeof(keys), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2",
-				   t->w, t->h, wide ? 'c' : 'r', wide ? boxw : boxh);
+		struct kitty_rec rec = {.len = t->w * t->h * 4};
+
+		memcpy(rec.magic, KITTY_MAGIC, sizeof(rec.magic));
+
+		/* q=2: no replies, they would arrive as key presses */
+		int used = snprintf(rec.keys, sizeof(rec.keys), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2",
+				    t->w, t->h, wide ? 'c' : 'r', wide ? boxw : boxh);
 
 		if (cols) { /* In its cell of the grid, centred and on its name */
 			const int x = wide ? 0 : (t->pw - (int)(t->w * t->ph / t->h)) / 2;
 			const int y = wide ? t->ph - (int)(t->h * t->pw / t->w) : 0;
 
-			printf("\033[%d;%dH", 2 + (i / cols * (boxh + 1)) + (y / ch),
-			       left + (i % cols * (boxw + 1)) + (x / cw));
-			snprintf(keys + len, sizeof(keys) - len, ",X=%d,Y=%d", x % cw, y % ch);
+			rec.row = 2 + (i / cols * (boxh + 1)) + (y / ch);
+			rec.col = left + (i % cols * (boxw + 1)) + (x / cw);
+			snprintf(rec.keys + used, sizeof(rec.keys) - used, ",X=%d,Y=%d", x % cw, y % ch);
 		}
-		kitty_send(t->px, t->w * t->h * 4, keys);
+		fwrite(&rec, sizeof(rec), 1, stdout);
+		fwrite(t->px, 1, rec.len, stdout);
 		drawn = TRUE;
 	}
 	return !fflush(stdout) && drawn ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -3913,6 +4013,11 @@ static void img_show(const char *buf, size_t len)
 		}
 	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
 	term_write(seq);
+#ifdef __APPLE__
+	if (len > 4 && !memcmp(buf, KITTY_MAGIC, 4))
+		kitty_show(buf, len);
+	else
+#endif
 	if (thumbs.n) { /* The rows of a grid start at the left edge of the screen */
 		size_t start = 0;
 

@@ -989,7 +989,8 @@ The last 10 images drawn are kept in memory until \fBP\fR is turned off; \fBNNN_
 runs \fBchafa\fR every time.
 .Pp
 On macOS \fBNNN_IMAGEIO=1\fR makes \fBnnn\fR draw with the system's own libraries, in kitty, Ghostty, WezTerm
-and Rex outside tmux. It reads PNG, JPEG, GIF, BMP, TIFF, WebP, AVIF and JPEG XL, and asks Quick Look for camera
+and Rex outside tmux. Local kitty, Ghostty and Rex get the pixels through shared memory, others and SSH
+sessions in the escape sequences. It reads PNG, JPEG, GIF, BMP, TIFF, WebP, AVIF and JPEG XL, and asks Quick Look for camera
 RAW, HEIC, SVG, PDF pages and EPUB covers. Video frames still need \fBffmpeg\fR. An EPUB kept as a folder, as
 Apple Books does, shows its cover and counts as an image in thumbnails. A file that cannot be drawn this way
 is tried again with \fBchafa\fR. QOI, X3F and the other book formats are still drawn with \fBchafa\fR, as is a
