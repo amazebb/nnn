@@ -31,20 +31,20 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 
 ### Images, Books and Video {#native}
 
-On macOS set `NNN_IMAGEIO=1` and `nnn` draws these itself with the system's own ImageIO and Quick Look, in kitty, Ghostty, WezTerm and Rex outside tmux. Apart from `ffmpeg` for video and the last row below, nothing else needs installing. Without it, or on other systems, `chafa` draws them with the help of other tools.
+On macOS set `NNN_IMAGEIO=1` and `nnn` draws these itself with the system's own ImageIO and Quick Look, in kitty, Ghostty, WezTerm and Rex outside tmux. Apart from `ffmpeg` for video and the last row below, nothing else needs installing. Without it, or on other systems, `chafa` draws them, helped by the tools listed.
 
-| File | macOS with `NNN_IMAGEIO=1` | Otherwise, through `chafa` |
+| File | macOS with `NNN_IMAGEIO=1` | Otherwise |
 | --- | --- | --- |
-| PNG, JPEG, GIF, WebP, TIFF, AVIF, JPEG XL | ImageIO | `chafa` alone |
+| PNG, JPEG, GIF, WebP, TIFF, AVIF, JPEG XL | ImageIO | `chafa` |
 | HEIC, BMP | Quick Look for HEIC, ImageIO for BMP | `chafa` with CoreGraphics, else `sips` (macOS) |
 | Camera RAW | Quick Look | `exiftool`, else `sips` (macOS) |
-| SVG | Quick Look | `chafa` alone |
+| SVG | Quick Look | `chafa` |
 | PDF, first page | Quick Look | `pdftoppm`, else `mutool` or `sips` |
-| EPUB cover | Quick Look, also for Apple Books folders | calibre, else `mutool` |
+| EPUB cover | Quick Look, also for Apple Books folders | `ebook-meta` from calibre, else `mutool` |
 | Video, three seconds in | `ffmpeg`, drawn by ImageIO | `ffmpeg` |
-| QOI, X3F, AZW3, AZW, MOBI | through `chafa` | `chafa`, `exiftool` for X3F, calibre or `mutool` for the books |
+| QOI, X3F, AZW3, AZW, MOBI | `chafa` | `chafa`, plus `exiftool`, `ebook-meta` or `mutool` |
 
-The native drawing decodes folder thumbnails in parallel and shows every one that fits. Local kitty, Ghostty and Rex get the pixels through shared memory. A file macOS cannot draw is tried again with `chafa`. Terminals without kitty graphics show colored blocks, drawn by `chafa`.
+The native drawing decodes folder thumbnails in parallel and shows every one that fits. A file macOS cannot draw is tried again with `chafa`, and terminals without kitty graphics show colored blocks.
 
 ### Everything Else {#other-files}
 
