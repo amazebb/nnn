@@ -3438,8 +3438,9 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a JPEG by sips */
 static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /* Cover or first page */
 #ifdef __APPLE__
-static const char * const epubexts[] = {"epub"}; /* NNN_IMAGEIO asks Quick Look first */
-static const char * const pdfexts[] = {"pdf"};
+static const char * const epubexts[] = {"epub"};
+/* NNN_IMAGEIO asks Quick Look for these and rawexts */
+static const char * const quickexts[] = {"pdf", "epub", "heic", "heif"};
 #endif
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
@@ -3516,7 +3517,7 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 }
 
 #ifdef __APPLE__
-static bool imgretry; /* Quick Look had no cover: leave this file to chafa's script */
+static bool imgretry; /* The child could not draw this file: leave it to chafa's script */
 #endif
 
 /* TRUE if the terminal takes kitty graphics */
@@ -3588,15 +3589,10 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 }
 
 /* An image no larger than it is shown in pw x ph pixels, upright */
-static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph, bool raw)
+static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph)
 {
-
-	if (!src)
-		return NULL;
-
 	const int max = kitty_fit(src, pw, ph);
-	/* RAW: the camera's preview if there is one, decoding the sensor data is slow */
-	const void *keys[] = {raw ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways,
+	const void *keys[] = {kCGImageSourceCreateThumbnailFromImageAlways,
 			      kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize};
 	const void *vals[] = {kCFBooleanTrue, kCFBooleanTrue, CFNumberCreate(NULL, kCFNumberIntType, &max)};
 	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
@@ -3635,18 +3631,20 @@ extern void *objc_getClass(const char *name);
 extern void *sel_registerName(const char *name);
 extern void objc_msgSend(void);
 
-/* Quick Look's picture of a book or PDF, fitted in pw x ph pixels, or NULL */
-static CGImageRef kitty_cover(CFURLRef url, int pw, int ph)
+/* Quick Look's picture of a file, fitted in pw x ph pixels, or NULL */
+static CGImageRef kitty_quick(CFURLRef url, int pw, int ph)
 {
 	void *(*alloc)(void *, void *) = (void *(*)(void *, void *))objc_msgSend;
 	void *(*init)(void *, void *, CFURLRef, CGSize, CGFloat, unsigned long) =
 		(void *(*)(void *, void *, CFURLRef, CGSize, CGFloat, unsigned long))objc_msgSend;
 	void (*generate)(void *, void *, void *, void (^)(void *, void *)) =
 		(void (*)(void *, void *, void *, void (^)(void *, void *)))objc_msgSend;
+	/* RAW gets nothing for more than the preview inside it (1616 px from a Sony); the terminal enlarges */
+	const CGSize box = CGSizeMake(MIN(pw, 1600), MIN(ph, 1600));
 	/* 4: a real thumbnail, not the file type's icon */
 	void *req = init(alloc(objc_getClass("QLThumbnailGenerationRequest"), sel_registerName("alloc")),
 			 sel_registerName("initWithFileAtURL:size:scale:representationTypes:"),
-			 url, CGSizeMake(pw, ph), 1, 4);
+			 url, box, 1, 4);
 	void *gen = alloc(objc_getClass("QLThumbnailGenerator"), sel_registerName("sharedGenerator"));
 	dispatch_semaphore_t done = dispatch_semaphore_create(0);
 	__block CGImageRef img = NULL;
@@ -3677,14 +3675,15 @@ static void kitty_render(void *tiles, size_t i)
 
 	if (!url)
 		return;
-	if (HAS_EXT(t->path, epubexts) || HAS_EXT(t->path, pdfexts))
-		img = kitty_cover(url, t->pw, t->ph);
+	/* RAW and HEIC too: it is several times faster than decoding them */
+	if (HAS_EXT(t->path, quickexts) || HAS_EXT(t->path, rawexts))
+		img = kitty_quick(url, t->pw, t->ph);
 	else {
 		CGImageSourceRef src = HAS_EXT(t->path, videoexts) ? kitty_frame(t->path)
 								   : CGImageSourceCreateWithURL(url, NULL);
 
 		if (src)
-			img = kitty_decode(src, t->pw, t->ph, HAS_EXT(t->path, rawexts));
+			img = kitty_decode(src, t->pw, t->ph);
 	}
 	if (!img)
 		return;
@@ -3718,17 +3717,7 @@ static int kitty_image(int argc, char **argv)
 	bool drawn = FALSE;
 	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png"), CFSTR("public.heic"), CFSTR("public.heif"),
 			       CFSTR("com.compuserve.gif"), CFSTR("com.microsoft.bmp"), CFSTR("public.tiff"),
-			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl"),
-			       CFSTR("com.adobe.raw-image"), CFSTR("com.canon.cr2-raw-image"), CFSTR("com.canon.cr3-raw-image"),
-			       CFSTR("com.canon.crw-raw-image"), CFSTR("com.canon.tif-raw-image"), CFSTR("com.nikon.raw-image"),
-			       CFSTR("com.nikon.nrw-raw-image"), CFSTR("com.sony.raw-image"), CFSTR("com.sony.arw-raw-image"),
-			       CFSTR("com.sony.sr2-raw-image"), CFSTR("com.fuji.raw-image"), CFSTR("com.olympus.raw-image"),
-			       CFSTR("com.olympus.or-raw-image"), CFSTR("com.olympus.sr-raw-image"),
-			       CFSTR("com.panasonic.raw-image"), CFSTR("com.panasonic.rw2-raw-image"),
-			       CFSTR("com.leica.raw-image"), CFSTR("com.leica.rwl-raw-image"), CFSTR("com.pentax.raw-image"),
-			       CFSTR("com.samsung.raw-image"), CFSTR("com.hasselblad.3fr-raw-image"),
-			       CFSTR("com.epson.raw-image"), CFSTR("com.kodak.raw-image"),
-			       CFSTR("com.konicaminolta.raw-image"), CFSTR("com.phaseone.raw-image")};
+			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl")};
 
 	if (__builtin_available(macOS 14.2, *)) /* No other decoder sees an untrusted file */
 		CGImageSourceSetAllowableTypes(CFArrayCreate(NULL, types, ELEMENTS(types), &kCFTypeArrayCallBacks));
@@ -3777,7 +3766,7 @@ static bool kitty_reads(const char *path)
 {
 	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
 
-	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, pdfexts) || HAS_EXT(path, epubexts));
+	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, quickexts));
 }
 
 /* TRUE if the child is to draw imgpath, or every thumbnail; else chafa does */
@@ -4023,8 +4012,8 @@ static void img_draw(void)
 #ifdef __APPLE__
 			struct stat sb;
 
-			/* No cover from Quick Look: run again, for ebook-meta and the rest, which take only files */
-			if (!ok && !imgretry && !thumbs.n && HAS_EXT(imgpath, epubexts) && kitty_wanted()
+			/* Not drawn: run again with chafa and its helpers, which take only files */
+			if (!ok && !imgretry && !thumbs.n && kitty_wanted()
 			    && !stat(imgpath, &sb) && S_ISREG(sb.st_mode)) {
 				imgretry = TRUE;
 				if (img_start()) {
