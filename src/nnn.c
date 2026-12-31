@@ -53,6 +53,7 @@
 #include <sys/ioctl.h>
 #include <mach-o/dyld.h>
 #include <ImageIO/ImageIO.h>
+#include <dispatch/dispatch.h>
 #endif
 #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__) || defined(__DragonFly__)
 #include <sys/types.h>
@@ -3511,13 +3512,13 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 }
 
 #ifdef __APPLE__
-static const char * const pdfexts[] = {"pdf"};
-
 /*
- * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW and PDF are decoded by macOS and sent as kitty graphics by nnn itself, run
- * again as a child (the frameworks are not safe after a plain fork) on the pipe chafa would use.
+ * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, PDF and video frames
+ * are decoded by macOS and sent as kitty graphics by nnn itself, run again as a child (the
+ * frameworks are not safe after a plain fork) on the pipe chafa would use.
  */
-#define KITTY_IMAGE_ARG "--kitty-image" /* Then: file, pane width and height in pixels, then in cells */
+/* Then: cell width and height in pixels, box width and height in cells, grid columns (0: one image), pane column, files */
+#define KITTY_IMAGE_ARG "--kitty-image"
 #define KITTY_CHUNK 3072 /* Bytes per chunk, 4096 in base64 */
 
 static void kitty_send(const uint8_t *data, size_t len, const char *keys)
@@ -3569,6 +3570,8 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 						 : (int)(((int64_t)side * ph + h - 1) / h);
 }
 
+static const char * const pdfexts[] = {"pdf"};
+
 /* The first page of a PDF as cropped: its size upright in full, and scaled into pw x ph pixels in w and h */
 static CGPDFPageRef kitty_page(CFURLRef url, int pw, int ph, CGRect *full, size_t *w, size_t *h)
 {
@@ -3594,8 +3597,115 @@ static CGPDFPageRef kitty_page(CFURLRef url, int pw, int ph, CGRect *full, size_
 }
 
 /* An image no larger than it is shown in pw x ph pixels, upright */
-static CGImageRef kitty_decode(CFURLRef url, int pw, int ph, bool raw)
+static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph, bool raw)
 {
+
+	if (!src)
+		return NULL;
+
+	const int max = kitty_fit(src, pw, ph);
+	/* RAW: the camera's preview if there is one, decoding the sensor data is slow */
+	const void *keys[] = {raw ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways,
+			      kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize};
+	const void *vals[] = {kCFBooleanTrue, kCFBooleanTrue, CFNumberCreate(NULL, kCFNumberIntType, &max)};
+	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
+						  &kCFTypeDictionaryValueCallBacks);
+
+	return CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
+}
+
+/* A frame of a video as JPEG, 3 s in, else the first */
+static CGImageSourceRef kitty_frame(char *path)
+{
+	static char *const starts[] = {"3", "0"};
+	CFMutableDataRef data = CFDataCreateMutable(NULL, 0);
+
+	for (size_t i = 0; i < ELEMENTS(starts) && !CFDataGetLength(data); ++i) {
+		char *const argv[] = {"ffmpeg", "-v", "error", "-ss", starts[i], "-i", path, "-frames:v", "1",
+				      "-f", "image2pipe", "-c:v", "mjpeg", "-", NULL};
+		uint8_t buf[1 << 16];
+		pid_t pid;
+		ssize_t n;
+		int fd = spawn_pipe(argv, &pid, FALSE);
+
+		if (fd < 0)
+			return NULL;
+		while ((n = read(fd, buf, sizeof(buf))) > 0 || (n < 0 && errno == EINTR))
+			if (n > 0)
+				CFDataAppendBytes(data, buf, n);
+		close(fd);
+		waitpid(pid, NULL, 0);
+	}
+	return CFDataGetLength(data) ? CGImageSourceCreateWithData(data, NULL) : NULL;
+}
+
+struct tile {
+	char *path;
+	int pw, ph; /* The box to fit, in pixels */
+	uint8_t *px; /* RGBA of w x h, NULL if it failed */
+	size_t w, h;
+};
+
+/* Decode tile i of the array; run on several threads at once */
+static void kitty_render(void *tiles, size_t i)
+{
+	struct tile *t = (struct tile *)tiles + i;
+	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)t->path, strlen(t->path), FALSE);
+	CGPDFPageRef page = NULL;
+	CGImageRef img = NULL;
+	CGRect full = CGRectZero;
+	size_t w = 0, h = 0;
+
+	if (!url)
+		return;
+	if (HAS_EXT(t->path, pdfexts))
+		page = kitty_page(url, t->pw, t->ph, &full, &w, &h);
+	else {
+		CGImageSourceRef src = HAS_EXT(t->path, videoexts) ? kitty_frame(t->path)
+								   : CGImageSourceCreateWithURL(url, NULL);
+
+		if (src && (img = kitty_decode(src, t->pw, t->ph, HAS_EXT(t->path, rawexts)))) {
+			w = CGImageGetWidth(img);
+			h = CGImageGetHeight(img);
+		}
+	}
+	if (!page && !img)
+		return;
+
+	const size_t len = w * h * 4;
+	uint8_t *px = calloc(1, len);
+	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
+						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
+
+	if (!ctx)
+		return;
+	if (page) {
+		CGContextSetRGBFillColor(ctx, 1, 1, 1, 1); /* Paper */
+		CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+		/* The page transform never enlarges, so scale here */
+		CGContextScaleCTM(ctx, w / full.size.width, h / full.size.height);
+		CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(page, kCGPDFCropBox, full, 0, true));
+		CGContextDrawPDFPage(ctx, page);
+	} else
+		CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+
+	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
+		if (p[3] && p[3] != 255)
+			for (int c = 0; c < 3; ++c)
+				p[c] = (uint8_t)MIN(255, p[c] * 255 / p[3]);
+
+	t->px = px;
+	t->w = w;
+	t->h = h;
+}
+
+/* The child: argv is what follows KITTY_IMAGE_ARG */
+static int kitty_image(int argc, char **argv)
+{
+	const int cw = atoi(argv[0]), ch = atoi(argv[1]), boxw = atoi(argv[2]), boxh = atoi(argv[3]);
+	const int cols = atoi(argv[4]), left = atoi(argv[5]), n = argc - 6;
+	struct tile *tiles = calloc(n, sizeof(*tiles));
+	bool drawn = FALSE;
 	const void *types[] = {CFSTR("public.jpeg"), CFSTR("public.png"), CFSTR("public.heic"), CFSTR("public.heif"),
 			       CFSTR("com.compuserve.gif"), CFSTR("com.microsoft.bmp"), CFSTR("public.tiff"),
 			       CFSTR("org.webmproject.webp"), CFSTR("public.avif"), CFSTR("public.jpeg-xl"),
@@ -3613,102 +3723,81 @@ static CGImageRef kitty_decode(CFURLRef url, int pw, int ph, bool raw)
 	if (__builtin_available(macOS 14.2, *)) /* No other decoder sees an untrusted file */
 		CGImageSourceSetAllowableTypes(CFArrayCreate(NULL, types, ELEMENTS(types), &kCFTypeArrayCallBacks));
 
-	CGImageSourceRef src = CGImageSourceCreateWithURL(url, NULL);
-
-	if (!src)
-		return NULL;
-
-	const int max = kitty_fit(src, pw, ph);
-	/* RAW: the camera's preview if there is one, decoding the sensor data is slow */
-	const void *keys[] = {raw ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways,
-			      kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize};
-	const void *vals[] = {kCFBooleanTrue, kCFBooleanTrue, CFNumberCreate(NULL, kCFNumberIntType, &max)};
-	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
-						  &kCFTypeDictionaryValueCallBacks);
-
-	return CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
-}
-
-/* The child: argv is what follows KITTY_IMAGE_ARG */
-static int kitty_image(char **argv)
-{
-	const int pw = atoi(argv[1]), ph = atoi(argv[2]), cols = atoi(argv[3]), rows = atoi(argv[4]);
-	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)argv[0], strlen(argv[0]), FALSE);
-	CGPDFPageRef page = NULL;
-	CGImageRef img = NULL;
-	CGRect full = CGRectZero;
-	size_t w = 0, h = 0;
-
-	if (!url)
+	if (!tiles)
 		return EXIT_FAILURE;
-	if (HAS_EXT(argv[0], pdfexts))
-		page = kitty_page(url, pw, ph, &full, &w, &h);
-	else if ((img = kitty_decode(url, pw, ph, HAS_EXT(argv[0], rawexts)))) {
-		w = CGImageGetWidth(img);
-		h = CGImageGetHeight(img);
+	for (int i = 0; i < n; ++i)
+		tiles[i] = (struct tile){argv[6 + i], boxw * cw, boxh * ch, NULL, 0, 0};
+	dispatch_apply_f(n, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), tiles, kitty_render);
+
+	for (int i = 0; i < n; ++i) {
+		const struct tile *t = tiles + i;
+
+		if (!t->px)
+			continue;
+
+		/* Give only the side that limits the fit: the terminal keeps the aspect ratio for the other */
+		const bool wide = t->w * t->ph > t->h * t->pw;
+		char keys[96];
+		int len = snprintf(keys, sizeof(keys), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2",
+				   t->w, t->h, wide ? 'c' : 'r', wide ? boxw : boxh);
+
+		if (cols) { /* In its cell of the grid, centred and on its name */
+			const int x = wide ? 0 : (t->pw - (int)(t->w * t->ph / t->h)) / 2;
+			const int y = wide ? t->ph - (int)(t->h * t->pw / t->w) : 0;
+
+			printf("\033[%d;%dH", 2 + (i / cols * (boxh + 1)) + (y / ch),
+			       left + (i % cols * (boxw + 1)) + (x / cw));
+			snprintf(keys + len, sizeof(keys) - len, ",X=%d,Y=%d", x % cw, y % ch);
+		}
+		kitty_send(t->px, t->w * t->h * 4, keys);
+		drawn = TRUE;
 	}
-	if (!page && !img)
-		return EXIT_FAILURE;
-
-	const size_t len = w * h * 4;
-	uint8_t *px = calloc(1, len);
-	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
-						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
-
-	if (!ctx)
-		return EXIT_FAILURE;
-	if (page) {
-		CGContextSetRGBFillColor(ctx, 1, 1, 1, 1); /* Paper */
-		CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
-		/* The page transform never enlarges, so scale here */
-		CGContextScaleCTM(ctx, w / full.size.width, h / full.size.height);
-		CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(page, kCGPDFCropBox, full, 0, true));
-		CGContextDrawPDFPage(ctx, page);
-	} else
-		CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
-
-	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
-		if (p[3] && p[3] != 255)
-			for (int i = 0; i < 3; ++i)
-				p[i] = (uint8_t)MIN(255, p[i] * 255 / p[3]);
-
-	char cmd[64];
-
-	/* Give only the side that limits the fit: the terminal keeps the aspect ratio for the other */
-	snprintf(cmd, sizeof(cmd), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2", w, h,
-		 w * ph > h * pw ? 'c' : 'r', w * ph > h * pw ? cols : rows);
-	kitty_send(px, len, cmd);
-	return fflush(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
+	return !fflush(stdout) && drawn ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
-/* Fill argv to run the child for imgpath, FALSE to leave it to chafa */
+/* TRUE if the child is to draw imgpath, or every thumbnail; else chafa does */
+static bool kitty_wanted(void)
+{
+	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
+	const char *env = getenv("NNN_IMAGEIO");
+
+	if (!env || strcmp(env, "1") || !imgkitty || getenv("TMUX"))
+		return FALSE;
+	for (int i = 0; i < MAX(thumbs.n, 1); ++i) {
+		const char *path = thumbs.n ? thumbs.path[i] : imgpath;
+
+		if (HAS_EXT(path, unread) || !(is_thumb(path) || HAS_EXT(path, pdfexts)))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/* Fill argv to run the child, FALSE to leave it to chafa */
 static bool kitty_argv(char **a)
 {
-	static const char * const exts[] = {"png", "jpg", "jpeg", "heic", "heif", "gif", "bmp", "tif", "tiff",
-		"webp", "avif", "jxl", "pdf"};
-	static const char * const nodecode[] = {"x3f"}; /* RAW that macOS cannot read */
-	static char self[PATH_MAX], num[4][12];
-	const char *env = getenv("NNN_IMAGEIO");
+	static char self[PATH_MAX], num[6][12];
 	uint32_t size = sizeof(self);
 	struct winsize ws = {0};
 
-	if (!env || strcmp(env, "1") || !imgkitty || thumbs.n || getenv("TMUX")
-	    || !(HAS_EXT(imgpath, exts) || (HAS_EXT(imgpath, rawexts) && !HAS_EXT(imgpath, nodecode)))
-	    || _NSGetExecutablePath(self, &size))
+	if (!kitty_wanted() || _NSGetExecutablePath(self, &size))
 		return FALSE;
 
 	/* Without pixel sizes, assume cells of 8x16 */
 	ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
-	snprintf(num[0], sizeof(num[0]), "%d", imgw * (ws.ws_xpixel && ws.ws_col ? ws.ws_xpixel / ws.ws_col : 8));
-	snprintf(num[1], sizeof(num[1]), "%d", imgh * (ws.ws_ypixel && ws.ws_row ? ws.ws_ypixel / ws.ws_row : 16));
-	snprintf(num[2], sizeof(num[2]), "%d", imgw);
-	snprintf(num[3], sizeof(num[3]), "%d", imgh);
+
+	const int vals[] = {ws.ws_xpixel && ws.ws_col ? ws.ws_xpixel / ws.ws_col : 8,
+			    ws.ws_ypixel && ws.ws_row ? ws.ws_ypixel / ws.ws_row : 16,
+			    thumbs.n ? thumbs.w : imgw, thumbs.n ? thumbs.h : imgh,
+			    thumbs.n ? thumbs.cols : 0, imgcol};
 
 	*a++ = self;
 	*a++ = KITTY_IMAGE_ARG;
-	*a++ = imgpath;
-	for (int i = 0; i < 4; ++i)
+	for (size_t i = 0; i < ELEMENTS(vals); ++i) {
+		snprintf(num[i], sizeof(num[i]), "%d", vals[i]);
 		*a++ = num[i];
+	}
+	for (int i = 0; i < MAX(thumbs.n, 1); ++i)
+		*a++ = thumbs.n ? thumbs.path[i] : imgpath;
 	*a = NULL;
 	return TRUE;
 }
@@ -3844,6 +3933,10 @@ static void img_show(const char *buf, size_t len)
 	/* chafa leaves out a grid cell it cannot draw, moving the rest; kitty images are counted */
 	int drawn = 0;
 	bool count = thumbs.n && imgkitty;
+
+#ifdef __APPLE__
+	count = count && !kitty_wanted(); /* Each image is placed on its own: none can move */
+#endif
 
 	for (const char *p = buf; count && (p = memmem(p, buf + len - p, "a=T", 3)); p += 3)
 		++drawn;
@@ -14636,8 +14729,8 @@ int main(int argc, char *argv[])
 	struct optstate ost = {0};
 
 #ifdef __APPLE__
-	if (argc == 7 && !strcmp(argv[1], KITTY_IMAGE_ARG))
-		return kitty_image(argv + 2);
+	if (argc > 8 && !strcmp(argv[1], KITTY_IMAGE_ARG))
+		return kitty_image(argc - 2, argv + 2);
 #endif
 
 #ifndef NOMOUSE
