@@ -956,8 +956,8 @@ kitty, Ghostty, WezTerm and Rex, else as colored block characters (256 colors wh
 truecolor). PNG, JPEG, GIF (first frame), WebP, TIFF, SVG, AVIF, JPEG XL and QOI are read directly. Camera RAW files show the JPEG
 inside them, by \fBexiftool\fR, else \fBsips\fR. A PDF shows its first page, by \fBpdftoppm\fR from poppler. EPUB,
 AZW3, AZW and MOBI books show their cover, by \fBebook-meta\fR from calibre. \fBmutool\fR from MuPDF is the
-next choice for both, and then \fBsips\fR on macOS for a PDF. HEIC and BMP files need \fBsips\fR (macOS). A video shows a frame, by
-\fBffmpeg\fR.
+next choice for both, and then \fBsips\fR on macOS for a PDF. HEIC and BMP files are read by \fBchafa\fR where it can use
+CoreGraphics, else converted by \fBsips\fR, both on macOS. A video shows a frame, by \fBffmpeg\fR.
 \fB[no preview]\fR means the conversion failed.
 .Pp
 If an executable \fB.npreview\fR is in the plugins folder, \fBP\fR runs it first for every file with the path, pane

@@ -3443,7 +3443,7 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 	"raf", "rw2", "rwl", "pef", "srw", "srf", "sr2", "3fr", "erf", "kdc", "mrw", "raw", "x3f",
 	"dcr", "iiq"};
 
-static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a JPEG by sips */
+static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* For chafa with CoreGraphics, else sips */
 static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /* Cover or first page */
 #ifdef __APPLE__
 static const char * const epubexts[] = {"epub"};
@@ -3469,10 +3469,11 @@ static bool is_image(const char *path)
  * $1 folder to make, $2 count, then a kind and a file for each image, then chafa and its
  * options. Kinds: i chafa reads it (linked, never written through: one that is empty is
  * treated as unreadable), r RAW (the embedded preview), v video (a frame 3 s in, else the
- * first), d a document (pdftoppm for a PDF as cropped, else calibre, then mutool), and last sips. In a grid, a file with no JPEG gets a
- * transparent pixel (QOI) to keep its cell.
+ * first), d a document (pdftoppm for a PDF as cropped, else calibre, then mutool), s HEIC or BMP
+ * (linked if chafa reads them through CoreGraphics). Last resort for all: sips. In a grid, a file with
+ * no JPEG gets a transparent pixel (QOI) to keep its cell.
  */
-#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=100; shift 2; e(){ [ -s \"$t\" ];}; mkdir -m700 \"$d\" || exit; " \
+#define CONV_SCRIPT "d=$1 c=$2 n=$2 i=100 cg=; shift 2; e(){ [ -s \"$t\" ];}; mkdir -m700 \"$d\" || exit; " \
 	"while [ $n -gt 0 ]; do m=$1 f=$2 n=$((n-1)) i=$((i+1)); shift 2; t=$d/$i.jpg; " \
 	"case $m in " \
 	"i) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\";continue;};; " \
@@ -3481,6 +3482,7 @@ static bool is_image(const char *path)
 	"ffmpeg -y -ss $s -i \"$f\" -frames:v 1 \"$t\"; done;; " \
 	"d) pdftoppm -cropbox -singlefile -jpeg \"$f\" \"$d/$i\"; e || ebook-meta \"$f\" --get-cover=\"$t\" >&2; e || mutool draw -r150 -F png -o \"$t\" \"$f\" 1; " \
 	";; " \
+	"s) case ${cg:=$(chafa --version 2>&1)} in *CoreGraphics*) [ -s \"$f\" ] && { ln -s \"$f\" \"$t\";continue;};; esac;; " \
 	"esac; " \
 	"e || sips -s format jpeg -Z 1920 \"$f\" --out \"$t\" >&2; " \
 	"e || [ $c = 1 ] || printf 'qoif\\0\\0\\0\\1\\0\\0\\0\\1\\4\\0\\0\\0\\0\\0\\0\\0\\0\\1' >\"$t\"; done; " \
