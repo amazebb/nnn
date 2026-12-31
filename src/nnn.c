@@ -3437,6 +3437,9 @@ static const char * const rawexts[] = {"arw", "cr2", "cr3", "crw", "nef", "nrw",
 
 static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a JPEG by sips */
 static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /* Cover or first page */
+#ifdef __APPLE__
+static const char * const epubexts[] = {"epub"}; /* NNN_IMAGEIO asks Quick Look first */
+#endif
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
 
@@ -3511,6 +3514,10 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 	return pipefd[0];
 }
 
+#ifdef __APPLE__
+static bool imgretry; /* Quick Look had no cover: leave this file to chafa's script */
+#endif
+
 /* TRUE if the terminal takes kitty graphics */
 static bool kitty_term(void)
 {
@@ -3522,7 +3529,7 @@ static bool kitty_term(void)
 
 #ifdef __APPLE__
 /*
- * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, PDF and video frames
+ * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, PDF, epub covers and video frames
  * are decoded by macOS and sent as kitty graphics by nnn itself, run again as a child (the
  * frameworks are not safe after a plain fork) on the pipe chafa would use.
  */
@@ -3648,6 +3655,37 @@ static CGImageSourceRef kitty_frame(char *path)
 	return CFDataGetLength(data) ? CGImageSourceCreateWithData(data, NULL) : NULL;
 }
 
+/* The Objective-C runtime, declared here: its headers would take names such as id */
+extern void *objc_getClass(const char *name);
+extern void *sel_registerName(const char *name);
+extern void objc_msgSend(void);
+
+/* The cover Quick Look has for a book, fitted in pw x ph pixels, or NULL */
+static CGImageRef kitty_cover(CFURLRef url, int pw, int ph)
+{
+	void *(*alloc)(void *, void *) = (void *(*)(void *, void *))objc_msgSend;
+	void *(*init)(void *, void *, CFURLRef, CGSize, CGFloat, unsigned long) =
+		(void *(*)(void *, void *, CFURLRef, CGSize, CGFloat, unsigned long))objc_msgSend;
+	void (*generate)(void *, void *, void *, void (^)(void *, void *)) =
+		(void (*)(void *, void *, void *, void (^)(void *, void *)))objc_msgSend;
+	/* 4: a real thumbnail, not the file type's icon */
+	void *req = init(alloc(objc_getClass("QLThumbnailGenerationRequest"), sel_registerName("alloc")),
+			 sel_registerName("initWithFileAtURL:size:scale:representationTypes:"),
+			 url, CGSizeMake(pw, ph), 1, 4);
+	void *gen = alloc(objc_getClass("QLThumbnailGenerator"), sel_registerName("sharedGenerator"));
+	dispatch_semaphore_t done = dispatch_semaphore_create(0);
+	__block CGImageRef img = NULL;
+
+	generate(gen, sel_registerName("generateBestRepresentationForRequest:completionHandler:"), req,
+		 ^(void *rep, void *err) {
+			(void)err;
+			if (rep)
+				img = CGImageRetain((CGImageRef)alloc(rep, sel_registerName("CGImage")));
+			dispatch_semaphore_signal(done);
+		 });
+	return dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) ? NULL : img;
+}
+
 struct tile {
 	char *path;
 	int pw, ph; /* The box to fit, in pixels */
@@ -3669,14 +3707,18 @@ static void kitty_render(void *tiles, size_t i)
 		return;
 	if (HAS_EXT(t->path, pdfexts))
 		page = kitty_page(url, t->pw, t->ph, &full, &w, &h);
+	else if (HAS_EXT(t->path, epubexts))
+		img = kitty_cover(url, t->pw, t->ph);
 	else {
 		CGImageSourceRef src = HAS_EXT(t->path, videoexts) ? kitty_frame(t->path)
 								   : CGImageSourceCreateWithURL(url, NULL);
 
-		if (src && (img = kitty_decode(src, t->pw, t->ph, HAS_EXT(t->path, rawexts)))) {
-			w = CGImageGetWidth(img);
-			h = CGImageGetHeight(img);
-		}
+		if (src)
+			img = kitty_decode(src, t->pw, t->ph, HAS_EXT(t->path, rawexts));
+	}
+	if (img) {
+		w = CGImageGetWidth(img);
+		h = CGImageGetHeight(img);
 	}
 	if (!page && !img)
 		return;
@@ -3776,7 +3818,7 @@ static bool kitty_reads(const char *path)
 {
 	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
 
-	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, pdfexts));
+	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, pdfexts) || HAS_EXT(path, epubexts));
 }
 
 /* TRUE if the child is to draw imgpath, or every thumbnail; else chafa does */
@@ -3835,7 +3877,7 @@ static void img_argv(char **a, const char *size)
 	imgkitty = kitty_term();
 
 #ifdef __APPLE__
-	if (kitty_argv(a))
+	if (!imgretry && kitty_argv(a))
 		return;
 #endif
 
@@ -3988,6 +4030,9 @@ static void img_draw(void)
 			img_show(e->buf, e->len);
 			return;
 		}
+#ifdef __APPLE__
+		imgretry = FALSE;
+#endif
 		if (!img_start()) {
 			img_clear();
 			mvaddstr(1, imgcol - 1, "[chafa not found]");
@@ -4014,8 +4059,23 @@ static void img_draw(void)
 		if (n > 0) {
 			imglen += n;
 		} else if (!n) {
+			bool ok = img_reap();
+
+#ifdef __APPLE__
+			struct stat sb;
+
+			/* No cover from Quick Look: run again, for ebook-meta and the rest, which take only files */
+			if (!ok && !imgretry && !thumbs.n && HAS_EXT(imgpath, epubexts) && kitty_wanted()
+			    && !stat(imgpath, &sb) && S_ISREG(sb.st_mode)) {
+				imgretry = TRUE;
+				if (img_start()) {
+					pfd[1].fd = imgfd;
+					continue;
+				}
+			}
+#endif
 			imgpending = FALSE;
-			if (img_reap()) {
+			if (ok) {
 				img_show(imgbuf, imglen);
 				img_keep();
 			} else {
@@ -11354,6 +11414,17 @@ static void thumbs_reset(void)
 	thumbs.n = thumbs.nconv = 0;
 }
 
+/* TRUE for a book whose cover nnn draws itself (NNN_IMAGEIO), a file or a folder */
+static bool thumb_book(const char *name)
+{
+#ifdef __APPLE__
+	return HAS_EXT(name, epubexts) && kitty_enabled();
+#else
+	(void)name;
+	return FALSE;
+#endif
+}
+
 /*
  * Queue a grid of the folder's first images if they are at least a quarter of its
  * entries, leaving up to half the pane to list the rest. Returns the rows used.
@@ -11529,7 +11600,8 @@ static void preview_pane(const char *path)
 
 	struct stat isb;
 
-	if (is_image(fpath) && !stat(fpath, &isb) && S_ISREG(isb.st_mode)) {
+	if (is_image(fpath) && !stat(fpath, &isb)
+	    && (S_ISREG(isb.st_mode) || (S_ISDIR(isb.st_mode) && thumb_book(fpath)))) {
 		xstrsncpy(imgpath, fpath, PATH_MAX);
 		imgmtime = isb.st_mtime;
 		imgbytes = isb.st_size;
@@ -11574,8 +11646,10 @@ static void preview_pane(const char *path)
 			if (dp->d_type == DT_LNK || dp->d_type == DT_UNKNOWN)
 				dir = !fstatat(dirfd(dirp), name, &esb, 0) && S_ISDIR(esb.st_mode);
 			ents[count].dir = dir;
-			ents[count].img = !dir && (dp->d_type == DT_REG || dp->d_type == DT_LNK)
-					  && is_thumb(name);
+			/* Apple Books keeps an unpacked epub as a folder */
+			ents[count].img = dir ? thumb_book(name)
+					      : (dp->d_type == DT_REG || dp->d_type == DT_LNK)
+						&& (is_thumb(name) || thumb_book(name));
 			ents[count].thumb = FALSE;
 			xstrsncpy(ents[count++].name, name, sizeof(ents->name));
 		}
