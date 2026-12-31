@@ -3511,6 +3511,15 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 	return pipefd[0];
 }
 
+/* TRUE if the terminal takes kitty graphics */
+static bool kitty_term(void)
+{
+	const char *term = getenv("TERM_PROGRAM");
+
+	return getenv("KITTY_WINDOW_ID")
+	       || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty") || !strcmp(term, "WezTerm")));
+}
+
 #ifdef __APPLE__
 /*
  * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, PDF and video frames
@@ -3755,21 +3764,29 @@ static int kitty_image(int argc, char **argv)
 	return !fflush(stdout) && drawn ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/* TRUE if nnn may draw images itself; a child does the drawing */
+static bool kitty_enabled(void)
+{
+	const char *env = getenv("NNN_IMAGEIO");
+
+	return env && !strcmp(env, "1") && kitty_term() && !getenv("TMUX");
+}
+
+static bool kitty_reads(const char *path)
+{
+	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
+
+	return !HAS_EXT(path, unread) && (is_thumb(path) || HAS_EXT(path, pdfexts));
+}
+
 /* TRUE if the child is to draw imgpath, or every thumbnail; else chafa does */
 static bool kitty_wanted(void)
 {
-	static const char * const unread[] = {"svg", "qoi", "x3f"}; /* macOS cannot */
-	const char *env = getenv("NNN_IMAGEIO");
+	bool all = kitty_enabled();
 
-	if (!env || strcmp(env, "1") || !imgkitty || getenv("TMUX"))
-		return FALSE;
-	for (int i = 0; i < MAX(thumbs.n, 1); ++i) {
-		const char *path = thumbs.n ? thumbs.path[i] : imgpath;
-
-		if (HAS_EXT(path, unread) || !(is_thumb(path) || HAS_EXT(path, pdfexts)))
-			return FALSE;
-	}
-	return TRUE;
+	for (int i = 0; all && i < MAX(thumbs.n, 1); ++i)
+		all = kitty_reads(thumbs.n ? thumbs.path[i] : imgpath);
+	return all;
 }
 
 /* Fill argv to run the child, FALSE to leave it to chafa */
@@ -3809,15 +3826,13 @@ static bool kitty_argv(char **a)
  */
 static void img_argv(char **a, const char *size)
 {
-	const char *term = getenv("TERM_PROGRAM"), *ct = getenv("COLORTERM");
+	const char *ct = getenv("COLORTERM");
 	char *one[] = {imgpath}, **files = thumbs.n ? thumbs.path : one;
 	int n = MAX(thumbs.n, 1);
 	bool conv = thumbs.n ? thumbs.nconv > 0 : *img_kind(imgpath) != 'i';
 	static char num[12], grid[24], view[48];
 
-	imgkitty = getenv("KITTY_WINDOW_ID")
-		   || (term && (!strcmp(term, "rex") || !strcmp(term, "ghostty")
-				|| !strcmp(term, "WezTerm")));
+	imgkitty = kitty_term();
 
 #ifdef __APPLE__
 	if (kitty_argv(a))
@@ -11359,8 +11374,21 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 	if (!n || n * 4 < total)
 		return 0;
 
+	int maxconv = MAX_CONV;
+
+#ifdef __APPLE__
+	if (kitty_enabled()) { /* It converts them all at once, so no limit */
+		int i = 0;
+
+		while (i < count && (!ents[i].img || kitty_reads(ents[i].name)))
+			++i;
+		if (i == count)
+			maxconv = n;
+	}
+#endif
+
 	/* How many fit at the smallest size */
-	int fit = n - MAX(nconv - MAX_CONV, 0);
+	int fit = n - MAX(nconv - maxconv, 0);
 	int maxcols = MAX(1, (width + 1) / (THUMB_WIDTH + 1));
 	/* The other files, on up to half the pane */
 	int list = MIN(total - n, rows / 2);
@@ -11413,7 +11441,7 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 
 		bool conv = *img_kind(path) != 'i';
 
-		if ((conv && thumbs.nconv == MAX_CONV) || !(thumbs.path[thumbs.n] = strdup(path)))
+		if ((conv && thumbs.nconv == maxconv) || !(thumbs.path[thumbs.n] = strdup(path)))
 			continue;
 		thumbs.nconv += conv;
 		ents[i].thumb = TRUE;
