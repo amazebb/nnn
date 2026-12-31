@@ -3502,12 +3502,13 @@ static int spawn_pipe(char *const argv[], pid_t *pid, bool newgroup)
 
 	if (pipe(pipefd))
 		return -1;
+	/* Both ends: a write end leaked to a child spawned meanwhile by another thread delays our EOF */
 	fcntl(pipefd[0], F_SETFD, FD_CLOEXEC);
+	fcntl(pipefd[1], F_SETFD, FD_CLOEXEC);
 	posix_spawn_file_actions_init(&actions);
 	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
 	posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
 	posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
-	posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 	posix_spawnattr_init(&attr);
 	if (newgroup) /* pgid = pid, so the whole group can be killed */
 		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
@@ -4013,10 +4014,14 @@ static void img_show(const char *buf, size_t len)
 		}
 	snprintf(seq, sizeof(seq), "\033[2;%dH", imgcol);
 	term_write(seq);
+
+	bool count = thumbs.n && imgkitty;
+
 #ifdef __APPLE__
-	if (len > 4 && !memcmp(buf, KITTY_MAGIC, 4))
+	if (len > 4 && !memcmp(buf, KITTY_MAGIC, 4)) {
 		kitty_show(buf, len);
-	else
+		count = FALSE; /* Each image is placed on its own: none can move */
+	} else
 #endif
 	if (thumbs.n) { /* The rows of a grid start at the left edge of the screen */
 		size_t start = 0;
@@ -4042,11 +4047,6 @@ static void img_show(const char *buf, size_t len)
 
 	/* chafa leaves out a grid cell it cannot draw, moving the rest; kitty images are counted */
 	int drawn = 0;
-	bool count = thumbs.n && imgkitty;
-
-#ifdef __APPLE__
-	count = count && !kitty_wanted(); /* Each image is placed on its own: none can move */
-#endif
 
 	for (const char *p = buf; count && (p = memmem(p, buf + len - p, "a=T", 3)); p += 3)
 		++drawn;
