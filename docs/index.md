@@ -40,6 +40,8 @@ Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits th
 | Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim. Folders with many images show [thumbnails](man.html#preview-pane) above the list |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
 
+On macOS `NNN_IMAGEIO=1` draws images, PDF pages and EPUB covers without `chafa` in kitty, Ghostty, WezTerm and Rex. See the [manual](man.html#preview-pane).
+
 A plugin named `.npreview` gets the first look at every file. A file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).
 
 <div class="tabs">

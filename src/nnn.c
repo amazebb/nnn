@@ -3439,6 +3439,7 @@ static const char * const sipsexts[] = {"heic", "heif", "bmp"}; /* Made into a J
 static const char * const docexts[] = {"pdf", "epub", "azw3", "azw", "mobi"}; /* Cover or first page */
 #ifdef __APPLE__
 static const char * const epubexts[] = {"epub"}; /* NNN_IMAGEIO asks Quick Look first */
+static const char * const pdfexts[] = {"pdf"};
 #endif
 static const char * const videoexts[] = {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mpg", "mpeg",
 	"wmv", "flv", "3gp"}; /* A frame made by ffmpeg; not ts, that is TypeScript */
@@ -3586,32 +3587,6 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 						 : (int)(((int64_t)side * ph + h - 1) / h);
 }
 
-static const char * const pdfexts[] = {"pdf"};
-
-/* The first page of a PDF as cropped: its size upright in full, and scaled into pw x ph pixels in w and h */
-static CGPDFPageRef kitty_page(CFURLRef url, int pw, int ph, CGRect *full, size_t *w, size_t *h)
-{
-	CGPDFDocumentRef doc = CGPDFDocumentCreateWithURL(url);
-	CGPDFPageRef page = doc ? CGPDFDocumentGetPage(doc, 1) : NULL;
-
-	if (!page)
-		return NULL;
-
-	const CGRect box = CGPDFPageGetBoxRect(page, kCGPDFCropBox);
-	const bool turned = CGPDFPageGetRotationAngle(page) % 180;
-	const CGFloat bw = turned ? box.size.height : box.size.width, bh = turned ? box.size.width : box.size.height;
-
-	if (bw <= 0 || bh <= 0)
-		return NULL;
-
-	const CGFloat scale = MIN(pw / bw, ph / bh);
-
-	*full = CGRectMake(0, 0, bw, bh);
-	*w = (size_t)MAX(1, bw * scale);
-	*h = (size_t)MAX(1, bh * scale);
-	return page;
-}
-
 /* An image no larger than it is shown in pw x ph pixels, upright */
 static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph, bool raw)
 {
@@ -3660,7 +3635,7 @@ extern void *objc_getClass(const char *name);
 extern void *sel_registerName(const char *name);
 extern void objc_msgSend(void);
 
-/* The cover Quick Look has for a book, fitted in pw x ph pixels, or NULL */
+/* Quick Look's picture of a book or PDF, fitted in pw x ph pixels, or NULL */
 static CGImageRef kitty_cover(CFURLRef url, int pw, int ph)
 {
 	void *(*alloc)(void *, void *) = (void *(*)(void *, void *))objc_msgSend;
@@ -3698,16 +3673,11 @@ static void kitty_render(void *tiles, size_t i)
 {
 	struct tile *t = (struct tile *)tiles + i;
 	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)t->path, strlen(t->path), FALSE);
-	CGPDFPageRef page = NULL;
 	CGImageRef img = NULL;
-	CGRect full = CGRectZero;
-	size_t w = 0, h = 0;
 
 	if (!url)
 		return;
-	if (HAS_EXT(t->path, pdfexts))
-		page = kitty_page(url, t->pw, t->ph, &full, &w, &h);
-	else if (HAS_EXT(t->path, epubexts))
+	if (HAS_EXT(t->path, epubexts) || HAS_EXT(t->path, pdfexts))
 		img = kitty_cover(url, t->pw, t->ph);
 	else {
 		CGImageSourceRef src = HAS_EXT(t->path, videoexts) ? kitty_frame(t->path)
@@ -3716,13 +3686,10 @@ static void kitty_render(void *tiles, size_t i)
 		if (src)
 			img = kitty_decode(src, t->pw, t->ph, HAS_EXT(t->path, rawexts));
 	}
-	if (img) {
-		w = CGImageGetWidth(img);
-		h = CGImageGetHeight(img);
-	}
-	if (!page && !img)
+	if (!img)
 		return;
 
+	const size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
 	const size_t len = w * h * 4;
 	uint8_t *px = calloc(1, len);
 	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
@@ -3730,15 +3697,7 @@ static void kitty_render(void *tiles, size_t i)
 
 	if (!ctx)
 		return;
-	if (page) {
-		CGContextSetRGBFillColor(ctx, 1, 1, 1, 1); /* Paper */
-		CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
-		/* The page transform never enlarges, so scale here */
-		CGContextScaleCTM(ctx, w / full.size.width, h / full.size.height);
-		CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(page, kCGPDFCropBox, full, 0, true));
-		CGContextDrawPDFPage(ctx, page);
-	} else
-		CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+	CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
 
 	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
 		if (p[3] && p[3] != 255)

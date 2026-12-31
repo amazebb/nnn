@@ -878,6 +878,7 @@ _______________ + ________________________________ + _________________
  Delete prompt  | Enter picks Sel                  | \fBCHOICE PROMPTS\fR
  Delete         | No screen flicker                | \fBCHOICE PROMPTS\fR
  Image formats  | P draws SVG, AVIF, JXL and QOI   | \fBPREVIEW PANE\fR
+ Native images  | NNN_IMAGEIO=1 skips chafa (macOS)| \fBPREVIEW PANE\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
  Git            | Column, branch, tracked-only view| \fBGIT STATUS\fR
@@ -973,7 +974,8 @@ A folder is listed with its folders first (bold, ending in /), then its files, i
 .Pp
 If images (videos included, books not) are at least a quarter of a folder's entries, its first ones are shown
 as a grid of thumbnails, each with its name below it. They are as large as the pane allows, and the pane
-size sets their number. At most 16 are RAW, HEIC, BMP or video files, which are converted first. After a
+size sets their number. At most 16 are RAW, HEIC, BMP or video files, which are converted first (no limit
+when \fBNNN_IMAGEIO\fR draws them all). After a
 blank line the other files, then the images that did not fit, are listed in up to half the pane.
 \fB+N files\fR on the last line counts what is not shown.
 If an image cannot be drawn the names after it may not match, and in kitty, Ghostty, WezTerm and Rex
@@ -985,6 +987,13 @@ The listing keeps what its longest name needs and the pane gets the rest, 25 to 
 .Pp
 The last 10 images drawn are kept in memory until \fBP\fR is turned off; \fBNNN_IMGCACHE=0\fR
 runs \fBchafa\fR every time.
+.Pp
+On macOS \fBNNN_IMAGEIO=1\fR makes \fBnnn\fR draw with the system's own libraries, in kitty, Ghostty, WezTerm
+and Rex outside tmux. It reads PNG, JPEG, GIF, BMP, TIFF, WebP, HEIC, AVIF, JPEG XL and camera RAW, and asks
+Quick Look for PDF pages and EPUB covers. Video frames still need \fBffmpeg\fR. An EPUB kept as a folder, as
+Apple Books does, shows its cover and counts as an image in thumbnails. An EPUB file with no Quick Look cover
+is tried again the usual way. SVG, QOI, X3F and the other book formats are still drawn with \fBchafa\fR, as is a
+whole thumbnail grid that holds one of them.
 .Sh UNITS
 The minimum file size unit is byte (B). The rest are K, M, G, T, P, E, Z, Y
 (powers of 1024), same as the default units in \fBls\fR.
@@ -1412,6 +1421,12 @@ ________ + __________________________________________________
 .Pp
 .Bd -literal
     export NNN_GITIGNORE=mark
+.Ed
+.Pp
+\fBNNN_IMAGEIO:\fR set to \fB1\fR to draw the images of the \fBP\fR pane without \fBchafa\fR (macOS), see
+\fBPREVIEW PANE\fR. Off by default.
+.Bd -literal
+    export NNN_IMAGEIO=1
 .Ed
 .Pp
 \fBNO_COLOR:\fR disable ANSI color output (overridden by \fBNNN_COLORS\fR).
