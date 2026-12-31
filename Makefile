@@ -156,9 +156,10 @@ ifeq ($(strip $(O_NOBRAILLE)),1)
 	CPPFLAGS += -DNOBRAILLE
 endif
 
+ifeq ($(shell uname -s),Darwin)
+	LDLIBS += -framework ImageIO -framework CoreGraphics -framework CoreFoundation -framework Foundation -framework QuickLookThumbnailing -lobjc # NNN_IMAGEIO
 # macOS builds its ncurses with mouse version 1, which cannot report scrolling down; use Homebrew's when it is there
 ifeq ($(strip $(O_BREWNCURSES)),1)
-ifeq ($(shell uname -s),Darwin)
 	BREW_NCURSES ?= $(shell command -v brew >/dev/null && brew --prefix ncurses 2>/dev/null)
 ifneq ($(wildcard $(BREW_NCURSES)/include/ncursesw/curses.h),)
 	CFLAGS_CURSES := -I$(BREW_NCURSES)/include/ncursesw -I$(BREW_NCURSES)/include
@@ -184,10 +185,6 @@ CFLAGS += $(CFLAGS_OPTIMIZATION)
 CFLAGS += $(CFLAGS_CURSES)
 
 LDLIBS += $(LDLIBS_CURSES) -lpthread
-
-ifeq ($(shell uname -s),Darwin)
-	LDLIBS += -framework ImageIO -framework CoreGraphics -framework CoreFoundation -framework Foundation -framework QuickLookThumbnailing -lobjc # NNN_IMAGEIO
-endif
 
 # For the icon hashtable generator
 HOST_CC ?= $(CC)
@@ -301,9 +298,7 @@ docs:
 	cp $(SITEGEN)/theme/icons.svg docs/img/icons.svg
 	$(SITEGEN)/bin/man2html -T docs/man.template.html -o docs/man.html nnn.1
 	$(SITEGEN)/bin/md2html -T docs/index.template.html -a docs/man.html -o docs/index.html docs/index.md
-	$(SITEGEN)/bin/md2html -T docs/page.template.html -a docs/man.html -o docs/changes.html docs/changes.md
-	$(SITEGEN)/bin/md2html -T docs/page.template.html -a docs/man.html -o docs/install.html docs/install.md
-	$(SITEGEN)/bin/md2html -T docs/page.template.html -a docs/man.html -o docs/features.html docs/features.md
+	for p in changes install features; do $(SITEGEN)/bin/md2html -T docs/page.template.html -a docs/man.html -o docs/$$p.html docs/$$p.md || exit 1; done
 
 # Personal install: ~/.local/bin, man page, zsh completion (nerd fonts)
 deploy:
@@ -355,65 +350,6 @@ sign:
 	gpg --detach-sign --yes nnn-$(VERSION).tar.gz
 	rm -f nnn-$(VERSION).tar.gz
 
-upload-local: sign static musl
-	$(eval ID=$(shell curl -s 'https://api.github.com/repos/jarun/nnn/releases/tags/v$(VERSION)' | jq .id))
-	$(eval PKG_STATIC=$(BIN)-static)
-	$(eval PKG_ICONS=$(BIN)-icons-static)
-	$(eval PKG_NERD=$(BIN)-nerd-static)
-	$(eval PKG_EMOJI=$(BIN)-emoji-static)
-	$(eval PKG_MUSL=$(BIN)-musl-static)
-	$(eval PKG_MUSL_EMOJI=$(BIN)-musl-emoji-static)
-	$(eval ARCH=x86_64)
-
-	# upload sign file
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=nnn-$(VERSION).tar.gz.sig' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/pgp-signature' \
-	    --upload-file nnn-$(VERSION).tar.gz.sig
-
-	# upx compress all static binaries
-	upx -qqq $(PKG_STATIC)
-	upx -qqq $(PKG_ICONS)
-	upx -qqq $(PKG_NERD)
-	upx -qqq $(PKG_EMOJI)
-	upx -qqq $(PKG_MUSL)
-	upx -qqq $(PKG_MUSL_EMOJI)
-
-	# upload static binary
-	tar -zcf $(PKG_STATIC)-$(VERSION).$(ARCH).tar.gz $(PKG_STATIC)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_STATIC)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_STATIC)-$(VERSION).$(ARCH).tar.gz
-
-	# upload icons-in-terminal compiled static binary
-	tar -zcf $(PKG_ICONS)-$(VERSION).$(ARCH).tar.gz $(PKG_ICONS)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_ICONS)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_ICONS)-$(VERSION).$(ARCH).tar.gz
-
-	# upload patched nerd font compiled static binary
-	tar -zcf $(PKG_NERD)-$(VERSION).$(ARCH).tar.gz $(PKG_NERD)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_NERD)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_NERD)-$(VERSION).$(ARCH).tar.gz
-
-	# upload emoji compiled static binary
-	tar -zcf $(PKG_EMOJI)-$(VERSION).$(ARCH).tar.gz $(PKG_EMOJI)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_EMOJI)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_EMOJI)-$(VERSION).$(ARCH).tar.gz
-
-	# upload musl static binary
-	tar -zcf $(PKG_MUSL)-$(VERSION).$(ARCH).tar.gz $(PKG_MUSL)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_MUSL)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_MUSL)-$(VERSION).$(ARCH).tar.gz
-
-	# upload musl emoji static binary
-	tar -zcf $(PKG_MUSL_EMOJI)-$(VERSION).$(ARCH).tar.gz $(PKG_MUSL_EMOJI)
-	curl -XPOST 'https://uploads.github.com/repos/jarun/nnn/releases/$(ID)/assets?name=$(PKG_MUSL_EMOJI)-$(VERSION).$(ARCH).tar.gz' \
-	    -H 'Authorization: token $(NNN_SIG_UPLOAD_TOKEN)' -H 'Content-Type: application/x-sharedlib' \
-	    --upload-file $(PKG_MUSL_EMOJI)-$(VERSION).$(ARCH).tar.gz
-
 clean:
 	$(RM) -f $(BIN) nnn-$(VERSION).tar.gz *.sig $(BIN)-static $(BIN)-static-$(VERSION).x86_64.tar.gz $(BIN)-icons-static $(BIN)-icons-static-$(VERSION).x86_64.tar.gz $(BIN)-nerd-static $(BIN)-nerd-static-$(VERSION).x86_64.tar.gz $(BIN)-emoji-static $(BIN)-emoji-static-$(VERSION).x86_64.tar.gz $(BIN)-musl-static $(BIN)-musl-static-$(VERSION).x86_64.tar.gz $(BIN)-musl-emoji-static $(BIN)-musl-emoji-static-$(VERSION).x86_64.tar.gz src/icons-hash-gen src/icons-generated-*.h
 
@@ -444,4 +380,4 @@ endif
 
 skip: ;
 
-.PHONY: all install deploy docs uninstall strip static dist sign upload-local clean install-desktop uninstall-desktop
+.PHONY: all install deploy docs uninstall strip static dist sign clean install-desktop uninstall-desktop
