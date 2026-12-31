@@ -120,9 +120,11 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 
 | Key | Change |
 | --- | --- |
-| `t` then `t` / `s` / `e` | Sets that sort key instead of toggling it off |
-| `t` then `T` / `S` / `E` | Sets that sort key reversed (`T` is oldest first) |
-| `t` then `c` | Resets to the default sort order |
+| `t` | The sort prompt stays open until `Esc`, `q` or `Enter`, the current pill shows its direction, and the cursor moves to the first entry of the new order |
+| `t` then the current key | Reverses its direction instead of turning it off |
+| `t` then `n` | Goes back to name order |
+| `t` then `t` | Folders are mixed in with files |
+| `T` then `d` | Time sorts follow the date added, as Finder shows it (macOS) |
 | `p` / `v` with nothing selected | Floating help; Enter opens the editor, q/Esc cancels |
 | `f` popup, `j` `n` / `k` `p` | Listing highlight follows the hovered file |
 | `o` / `Ctrl+O` | Shows `command not found` when the typed command is not an executable on `PATH` (it is run without a shell, so aliases do not work); upstream silently did nothing. Choosing Gui also detaches stdin (so a terminal app started by mistake cannot steal keystrokes) and shows `launched <cmd> (no terminal; terminal apps need c)` |
@@ -134,6 +136,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `-G` | Query git and show the status column |
 | `-y` `-Y` `-Z` | Compact `DD MMM HH:MM`, `MMM DD HH:MM`, or `DD MMM` with `DDD HH:MM` for today (the last one wins) |
 | `-I` `-m` | Hide directory sizes, hide octal permissions |
+| `-T w`, `NNN_ORDER="w:DIR"` | Sort by date added, newest first (macOS) |
 | `-k` | Hide the time of day (HH:MM) in the time column |
 | `NNN_PILL=0` | Turn off the rounded caps |
 | `NNN_STATUS` | Detail segments of the status line and their order (default `ftspon`) |
@@ -143,7 +146,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `NNN_MSGCOLOR` | Message pill color, 0 to 255 |
 | `NNN_YOUNG` | Style for recent files: `icon`, `reverse`, `pill` or `none` |
 | `NNN_THUMBS=0` | No thumbnail grid for image folders in the `P` preview pane |
-| `NNN_IMAGEIO=1` | macOS: the `P` pane draws images, PDF pages and EPUB covers with the system libraries instead of `chafa` (kitty graphics terminals, not under tmux) |
+| `NNN_IMAGEIO=1` | macOS: the `P` pane draws images, RAW, HEIC, SVG, PDF pages, EPUB covers and video frames with the system libraries instead of `chafa` (kitty graphics terminals, not under tmux) |
 | `NNN_HOVERMARK` | `0` hides the `\|` marker on the hovered entry |
 
 ### Preview (Ghostty)

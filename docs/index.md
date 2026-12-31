@@ -1,6 +1,6 @@
 ---
 title: n3: a finer nnn
-description: n3 is a personal fork of the nnn file manager with a refreshed interface, a preview pane and extra plugins.
+description: n3 is a personal fork of the nnn file manager with a refreshed interface, a preview pane with native macOS image drawing and extra plugins.
 intro: **[nnn](features.html)** is a fast, lightweight, customizable terminal file manager, a binary under 200 KB on macOS. This fork keeps everything [upstream](https://github.com/jarun/nnn) does and adds a [cleaner interface](#interface), a [preview pane](#preview), [richer listings](#listings) and [plugins](#plugins). All keys and options are on the [changes page](changes.html) and in the [manual](man.html#changes).
 ---
 
@@ -29,18 +29,31 @@ Rounded pills for contexts, the path, the status line and prompts. Help, stats a
 
 Press <kbd>P</kbd> to see the hovered file beside the listing. The split fits the longest name, and a drawn image stays up while the next one loads, so moving through a folder does not flicker.
 
+### Images, Books and Video {#native}
+
+On macOS set `NNN_IMAGEIO=1` and `nnn` draws these itself with the system's own ImageIO and Quick Look, in kitty, Ghostty, WezTerm and Rex outside tmux. Apart from `ffmpeg` for video and the last row below, nothing else needs installing. Without it, or on other systems, `chafa` draws them with the help of other tools.
+
+| File | macOS with `NNN_IMAGEIO=1` | Otherwise, through `chafa` |
+| --- | --- | --- |
+| PNG, JPEG, GIF, WebP, TIFF, AVIF, JPEG XL | ImageIO | `chafa` alone |
+| HEIC, BMP | Quick Look for HEIC, ImageIO for BMP | `chafa` with CoreGraphics, else `sips` (macOS) |
+| Camera RAW | Quick Look | `exiftool`, else `sips` (macOS) |
+| SVG | Quick Look | `chafa` alone |
+| PDF, first page | Quick Look | `pdftoppm`, else `mutool` or `sips` |
+| EPUB cover | Quick Look, also for Apple Books folders | calibre, else `mutool` |
+| Video, three seconds in | `ffmpeg`, drawn by ImageIO | `ffmpeg` |
+| QOI, X3F, AZW3, AZW, MOBI | through `chafa` | `chafa`, `exiftool` for X3F, calibre or `mutool` for the books |
+
+The native drawing decodes folder thumbnails in parallel and shows every one that fits. Local kitty, Ghostty and Rex get the pixels through shared memory. A file macOS cannot draw is tried again with `chafa`. Terminals without kitty graphics show colored blocks, drawn by `chafa`.
+
+### Everything Else {#other-files}
+
 | File | Shown as |
 | --- | --- |
-| Images: PNG, JPEG, GIF, WebP, TIFF | pixels in kitty, Ghostty, WezTerm and Rex, colored blocks elsewhere, drawn by `chafa` |
-| Camera RAW, HEIC, BMP | the embedded image, through `exiftool` or `sips` (HEIC and BMP on macOS) |
-| PDF, EPUB, AZW3, AZW, MOBI | the first page of a PDF through `pdftoppm`, the cover of a book through calibre, else `mutool` or (PDF) `sips` |
-| Video | a frame from three seconds in, through `ffmpeg` |
 | Archives | the names inside, folders in bold |
 | Other binaries | size, type from `file` and a hex dump |
 | Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim. Folders with many images show [thumbnails](man.html#preview-pane) above the list |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
-
-On macOS `NNN_IMAGEIO=1` draws images, PDF pages and EPUB covers without `chafa` in kitty, Ghostty, WezTerm and Rex. See the [manual](man.html#preview-pane).
 
 A plugin named `.npreview` gets the first look at every file. A file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).
 
@@ -63,7 +76,9 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 ## Richer Listings {#listings}
 
 - A [detail view](man.html#display) with compact dates, young entries marked and a size column that fits its content.
-- <kbd>D</kbd> sizes folders on demand, and <kbd>t</kbd> picks the [sort key](man.html#sorting).
+- <kbd>D</kbd> sizes folders on demand, and <kbd>t</kbd> picks the [sort key](man.html#sorting). Choosing the current key again reverses it.
+- A time sort mixes folders in with files. On macOS it can follow Finder's Date Added, and `NNN_ORDER="w:$HOME/Downloads"` keeps one folder that way.
+- <kbd>Ctrl</kbd>+<kbd>K</kbd> [searches everything below](man.html#filters) the current directory as you type.
 - Git status symbols in the listing, the branch beside the path and a tracked-only view, in the [git view](man.html#git-status).
 
 <div class="tabs">
@@ -86,6 +101,7 @@ A plugin named `.npreview` gets the first look at every file. A file it prints n
 | `amazebb/finder` | jumps to a Finder sidebar favorite or a mounted volume, and ejects volumes (macOS) |
 | `amazebb/copy` | copies the selected or hovered files to the clipboard, to paste into Messages (macOS) |
 | `amazebb/ql` | opens the hovered file in Quick Look (macOS) |
+| `amazebb/fz` | searches the text in the current directory with `ripgrep` and `fzf`, through a `fz` script kept outside this repository |
 | `amazebb/preview-tui` | native Ghostty and Rex splits with image, RAW and EXIF previews |
 | `amazebb/chksum`, `amazebb/fzgit`, `amazebb/ip` | checksums, git log search, IP details |
 
