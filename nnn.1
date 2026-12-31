@@ -878,6 +878,7 @@ _______________ + ________________________________ + _________________
  Delete prompt  | Enter picks Sel                  | \fBCHOICE PROMPTS\fR
  Delete         | No screen flicker                | \fBCHOICE PROMPTS\fR
  Image formats  | P draws SVG, AVIF, JXL and QOI   | \fBPREVIEW PANE\fR
+ Thumbnails     | Shift-Up/Down and wheel scroll   | \fBPREVIEW PANE\fR
  Native images  | NNN_IMAGEIO=1 skips chafa (macOS)| \fBPREVIEW PANE\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
@@ -977,10 +978,11 @@ A folder is listed with its folders first (bold, ending in /), then its files, i
 .Pp
 If images (videos included, books not) are at least a quarter of a folder's entries, its first ones are shown
 as a grid of thumbnails, each with its name below it. They are as large as the pane allows, and the pane
-size sets their number. At most 16 are RAW, HEIC, BMP or video files, which are converted first (no limit
-when \fBNNN_IMAGEIO\fR draws them all). After a
+size sets their number. Without \fBNNN_IMAGEIO\fR the RAW, HEIC, BMP and video files of a screen are converted
+one by one before it is drawn. After a
 blank line the other files, then the images that did not fit, are listed in up to half the pane.
 \fB+N files\fR on the last line counts what is not shown.
+Shift-Down and Shift-Up, or the wheel over the pane, scroll the grid a row at a time.
 If an image cannot be drawn the names after it may not match, and in kitty, Ghostty, WezTerm and Rex
 the pane then says so in red on its bottom line.
 \fBNNN_THUMBS=0\fR turns them off.

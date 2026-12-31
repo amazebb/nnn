@@ -3302,7 +3302,6 @@ static time_t imgmtime; /* Of the file in imgpath, with its size */
 static off_t imgbytes;
 
 /* Thumbnails of a folder's images: a grid drawn by one script, imgpath is the folder */
-#define MAX_CONV 16 /* Thumbnails to convert first (RAW, video, ...), one by one */
 #define THUMB_WIDTH 18 /* The smallest thumbnail cell */
 #define THUMB_HEIGHT (THUMB_WIDTH / 3) /* A 3:2 image as chafa draws it, in cells of 1:2 */
 static struct {
@@ -3311,6 +3310,7 @@ static struct {
 	bool onscreen; /* The image shown is a grid, of this cols, w and h */
 	char **path;
 } thumbs;
+static int thumbskip, thumbmax; /* Rows of thumbnails scrolled past, and the most there can be */
 
 /* chafa output of the last images shown, most recent first; freed when P is off */
 #define IMG_CACHE 10
@@ -9102,6 +9102,7 @@ static void show_help(const char *path)
 	"cY  Toggle time of day%06F  Cycle files/folders\n"
 	"cH  Toggle status line%06P  Preview toggle\n"
 	"9t ^T  Sort toggles%12T  Set time type\n"
+	"4S-Dn S-Up  Scroll thumbnails\n"
 	"b^L  Redraw\n"
 	"0\n"
 	"1FILES\n"
@@ -11460,6 +11461,15 @@ static void thumb_name(int y, int x, const char *name, int width)
 #endif
 }
 
+/* TRUE if the thumbnails moved by dir rows */
+static bool thumb_scroll(int dir)
+{
+	if (thumbskip + dir < 0 || thumbskip + dir > thumbmax)
+		return FALSE;
+	thumbskip += dir;
+	return TRUE;
+}
+
 static void thumbs_reset(void)
 {
 	for (int i = 0; i < thumbs.n; ++i)
@@ -11483,43 +11493,25 @@ static bool thumb_book(const char *name)
 /*
  * Queue a grid of the folder's first images if they are at least a quarter of its
  * entries, leaving up to half the pane to list the rest. Returns the rows used.
+ * *past is set to the number of images scrolled past.
  */
-static int preview_thumbs(const char *dpath, struct pent *ents, int count, int total, int rows)
+static int preview_thumbs(const char *dpath, struct pent *ents, int count, int total, int rows, int *past)
 {
 	const char *env = getenv("NNN_THUMBS");
-	int n = 0, nconv = 0, width = PREVIEW_WIDTH;
+	int n = 0, width = PREVIEW_WIDTH;
 
 	if ((env && !strcmp(env, "0")) || !isatty(STDOUT_FILENO))
 		return 0;
 
 	for (int i = 0; i < count; ++i)
-		if (ents[i].img) {
-			++n;
-			nconv += *img_kind(ents[i].name) != 'i';
-		}
+		n += ents[i].img;
 	if (!n || n * 4 < total)
 		return 0;
 
-	int maxconv = MAX_CONV;
-
-#ifdef __APPLE__
-	if (kitty_enabled()) { /* It converts them all at once, so no limit */
-		int i = 0;
-
-		while (i < count && (!ents[i].img || kitty_reads(ents[i].name)))
-			++i;
-		if (i == count)
-			maxconv = n;
-	}
-#endif
-
-	/* How many fit at the smallest size */
-	int fit = n - MAX(nconv - maxconv, 0);
 	int maxcols = MAX(1, (width + 1) / (THUMB_WIDTH + 1));
 	/* The other files, on up to half the pane */
 	int list = MIN(total - n, rows / 2);
-	bool over = fit < n
-		    || fit > maxcols * MAX(1, (rows - list - (list > 0)) / (THUMB_HEIGHT + 1));
+	bool over = n > maxcols * MAX(1, (rows - list - (list > 0)) / (THUMB_HEIGHT + 1));
 
 	/* A blank line above them, and "+N files" if not all images fit */
 	int room = rows - list - (list > 0 || over) - over;
@@ -11528,7 +11520,7 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 		return 0;
 
 	int maxbands = MAX(1, room / (THUMB_HEIGHT + 1));
-	int shown = MIN(fit, maxcols * maxbands);
+	int shown = MIN(n, maxcols * maxbands);
 
 	/* The columns that make them largest, for 3:2 images (w = 3 * h) */
 	int cols = 0, best = 0;
@@ -11552,6 +11544,9 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 	bool keep = thumbs.onscreen && thumbs.cols == cols && thumbs.w == w && thumbs.h == h
 		    && imgcol == PREVIEW_COL + 1 && imgw == width;
 
+	thumbmax = (n - shown + cols - 1) / cols;
+	thumbskip = MIN(thumbskip, thumbmax);
+
 	thumbs.cols = cols;
 	thumbs.w = w;
 	thumbs.h = h;
@@ -11560,6 +11555,12 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 		if (!ents[i].img)
 			continue;
 
+		if (*past < thumbskip * cols) { /* Not listed either */
+			++*past;
+			ents[i].thumb = TRUE;
+			continue;
+		}
+
 		char path[PATH_MAX];
 		struct stat sb;
 
@@ -11567,7 +11568,7 @@ static int preview_thumbs(const char *dpath, struct pent *ents, int count, int t
 
 		bool conv = *img_kind(path) != 'i';
 
-		if ((conv && thumbs.nconv == maxconv) || !(thumbs.path[thumbs.n] = strdup(path)))
+		if (!(thumbs.path[thumbs.n] = strdup(path)))
 			continue;
 		thumbs.nconv += conv;
 		ents[i].thumb = TRUE;
@@ -11626,6 +11627,13 @@ static void preview_pane(const char *path)
 
 	char fpath[PATH_MAX];
 	mkpath(path, pdents[cur].name, fpath);
+
+	static char scrolled[PATH_MAX];
+
+	if (strcmp(fpath, scrolled)) { /* Another entry starts at its top */
+		xstrsncpy(scrolled, fpath, PATH_MAX);
+		thumbskip = 0;
+	}
 
 	/* The .npreview plugin, if any, goes first; no output from it means the built-in preview */
 	if (!previewer) {
@@ -11713,9 +11721,9 @@ static void preview_pane(const char *path)
 		if (ents) {
 			qsort(ents, count, sizeof(*ents), pentcmp);
 			int total = count + over;
-			int top = preview_thumbs(fpath, ents, count, total, maxlines);
+			int past = 0, top = preview_thumbs(fpath, ents, count, total, maxlines, &past);
 			int first = top ? top + 1 : 0; /* A blank line below a grid */
-			int lines = maxlines - first, left = total - thumbs.n;
+			int lines = maxlines - first, left = total - thumbs.n - past;
 			int shown = left > lines && (top || lines > 1) ? lines - 1 : lines;
 			int row = 0;
 
@@ -11893,6 +11901,7 @@ static void redraw(char *path)
 
 	int ncols = (xcols <= PATH_MAX) ? xcols : PATH_MAX;
 	img_cancel(); /* preview_pane() queues it again */
+	thumbmax = 0; /* and preview_thumbs() sets it */
 	if (!cfg.preview)
 		img_forget();
 
@@ -12863,6 +12872,14 @@ nochange:
 				goto nochange;
 			}
 #if NCURSES_MOUSE_VERSION > 1
+			/* The wheel over thumbnails scrolls them */
+			if ((event.bstate == BUTTON4_PRESSED || event.bstate == BUTTON5_PRESSED)
+			    && thumbmax && event.x >= PREVIEW_BORDER_COL) {
+				if (!thumb_scroll(event.bstate == BUTTON5_PRESSED ? 1 : -1))
+					goto nochange;
+				break;
+			}
+
 			/* Scroll up */
 			if (event.bstate == BUTTON4_PRESSED && ndents && (cfg.rollover || cur)) {
 				move_cursor((!cfg.rollover && cur < scroll_lines
@@ -13096,6 +13113,11 @@ nochange:
 				move_cursor_next();
 			resetfilter(&presel);
 			continue;
+		case SEL_THUMBDN: // fallthrough
+		case SEL_THUMBUP:
+			if (!thumb_scroll(sel == SEL_THUMBDN ? 1 : -1))
+				goto nochange;
+			break;
 		case SEL_NEXT: // fallthrough
 		case SEL_PREV: // fallthrough
 		case SEL_PGDN: // fallthrough

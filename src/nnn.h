@@ -54,6 +54,8 @@ enum action {
 	SEL_PGUP,
 	SEL_CTRL_D,
 	SEL_CTRL_U,
+	SEL_THUMBDN,
+	SEL_THUMBUP,
 	SEL_HOME,
 	SEL_END,
 	SEL_FIRST,
@@ -169,6 +171,9 @@ static struct key bindings[] = {
 	{ CONTROL('D'),   SEL_CTRL_D },
 	/* Ctrl+U */
 	{ CONTROL('U'),   SEL_CTRL_U },
+	/* Scroll the thumbnails of the preview pane */
+	{ KEY_SF,         SEL_THUMBDN },
+	{ KEY_SR,         SEL_THUMBUP },
 	/* First entry */
 	{ KEY_HOME,       SEL_HOME },
 	{ 'g',            SEL_HOME },

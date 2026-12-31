@@ -108,6 +108,7 @@ What the fork changes for a user is listed in the manual's **CHANGES** section (
 | `Ctrl+K` | Navigation | Search everything below the current directory, `Enter` goes to the entry |
 | `:` | Navigation | Prompt for a path and go there (`~`, relative and pasted paths; a file goes to its folder) |
 | `F` | Display | Cycle listed types: all, files only, folders only |
+| `Shift+Down` `Shift+Up` | Display | Scroll the thumbnails of the `P` pane a row at a time (the wheel over the pane does the same) |
 | `H` | Display | Toggle the status line; messages and prompts still use the bottom line |
 | `y` | Display | Cycle the detail timestamp format: `YYYY-MM-DD HH:MM`, `DD MMM HH:MM` (`-y`), `MMM DD HH:MM` (`-Y`), `-y` with `DDD HH:MM` for today (`-Z`), no time column, and back |
 | `Y` | Display | Toggle the time of day (HH:MM) in the time column (same as `-k`) |
