@@ -3314,6 +3314,7 @@ static int thumbskip, thumbmax; /* Rows of thumbnails scrolled past, and the mos
 
 /* chafa output of the last images shown, most recent first; freed when P is off */
 #define IMG_CACHE 10
+#define IMG_CACHE_MAX (32 << 20) /* Longer output is not kept */
 static struct imgent {
 	char *path, *buf;
 	size_t len;
@@ -3356,7 +3357,7 @@ static void img_keep(void)
 {
 	const char *env = getenv("NNN_IMGCACHE");
 	/* NNN_IMGCACHE=0: run chafa every time */
-	char *path = env && !strcmp(env, "0") ? NULL : strdup(imgpath);
+	char *path = (env && !strcmp(env, "0")) || imglen > IMG_CACHE_MAX ? NULL : strdup(imgpath);
 	char *fit = realloc(imgbuf, imglen);
 
 	if (fit)
@@ -3544,11 +3545,15 @@ static bool kitty_term(void)
 /*
  * NNN_IMAGEIO=1: PNG, JPEG, HEIC, GIF, BMP, TIFF, WebP, AVIF, JXL, camera RAW, SVG, PDF, epub covers and video frames
  * are decoded by macOS in nnn run again as a child (the frameworks are not safe after a plain
- * fork), on the pipe chafa would use. nnn sends the pixels on as kitty graphics.
+ * fork), on the pipe chafa would use. nnn sends the pixels on as kitty graphics, an animated GIF's as
+ * frames the terminal plays.
  */
 /* Then: cell width and height in pixels, box width and height in cells, grid columns (0: one image), pane column, files */
 #define KITTY_IMAGE_ARG "--kitty-image"
 #define KITTY_CHUNK 3072 /* Bytes per chunk, 4096 in base64 */
+#define KITTY_ANIM_ID 0x6e6e6e /* Frames are added to an image by its id */
+#define KITTY_ANIM_MAX (128 << 20) /* A GIF with more pixel bytes than this stays still */
+#define KITTY_ANIM_DIRECT (16 << 20) /* and less without shared memory, as over SSH */
 
 /* What the child writes for each image, its pixels following; chafa output never starts with a NUL */
 #define KITTY_MAGIC "\0img"
@@ -3625,10 +3630,16 @@ static void kitty_send(const char *data, size_t len, const char *keys)
 {
 	char out[KITTY_CHUNK / 3 * 4 + 1], seq[128];
 
+	const char *more = strncmp(keys, "a=f", 3) ? "" : "a=f,q=2,"; /* A frame's later chunks say so */
+
+	if (!len) { /* A command with no pixels */
+		snprintf(seq, sizeof(seq), "\033_G%s\033\\", keys);
+		term_write(seq);
+	}
 	for (size_t off = 0; off < len; off += KITTY_CHUNK) {
 		size_t n = MIN(len - off, KITTY_CHUNK);
 
-		snprintf(seq, sizeof(seq), "\033_G%s%sm=%d;", off ? "" : keys, off ? "" : ",", off + n < len);
+		snprintf(seq, sizeof(seq), "\033_G%s%sm=%d;", off ? more : keys, off ? "" : ",", off + n < len);
 		term_write(seq);
 		kitty_base64((const uint8_t *)data + off, n, out);
 		term_write(out);
@@ -3636,12 +3647,19 @@ static void kitty_send(const char *data, size_t len, const char *keys)
 	}
 }
 
-/* Draw what the child wrote; shared memory where the terminal is known to read it and is here */
-static void kitty_show(const char *buf, size_t len)
+/* Shared memory where the terminal is known to read it and is here */
+static bool kitty_shared(void)
 {
 	const char *term = getenv("TERM_PROGRAM");
-	const bool shm = !getenv("SSH_CONNECTION") && !getenv("SSH_TTY") && kitty_term()
-			 && !(term && !strcmp(term, "WezTerm")); /* Not tried there */
+
+	return !getenv("SSH_CONNECTION") && !getenv("SSH_TTY") && kitty_term()
+	       && !(term && !strcmp(term, "WezTerm")); /* Not tried there */
+}
+
+/* Draw what the child wrote */
+static void kitty_show(const char *buf, size_t len)
+{
+	const bool shm = kitty_shared();
 	struct kitty_rec rec;
 
 	kitty_shm_drop();
@@ -3656,7 +3674,7 @@ static void kitty_show(const char *buf, size_t len)
 			snprintf(seq, sizeof(seq), "\033[%d;%dH", rec.row, rec.col);
 			term_write(seq);
 		}
-		if (!shm || !kitty_send_shm(buf + off, rec.len, rec.keys))
+		if (!shm || !rec.len || !kitty_send_shm(buf + off, rec.len, rec.keys))
 			kitty_send(buf + off, rec.len, rec.keys);
 	}
 }
@@ -3686,8 +3704,8 @@ static int kitty_fit(CGImageSourceRef src, int pw, int ph)
 						 : (int)(((int64_t)side * ph + h - 1) / h);
 }
 
-/* An image no larger than it is shown in pw x ph pixels, upright */
-static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph)
+/* Image i, no larger than it is shown in pw x ph pixels, upright */
+static CGImageRef kitty_decode(CGImageSourceRef src, size_t i, int pw, int ph)
 {
 	const int max = kitty_fit(src, pw, ph);
 	const void *keys[] = {kCGImageSourceCreateThumbnailFromImageAlways,
@@ -3696,7 +3714,11 @@ static CGImageRef kitty_decode(CGImageSourceRef src, int pw, int ph)
 	CFDictionaryRef opts = CFDictionaryCreate(NULL, keys, vals, ELEMENTS(keys), &kCFTypeDictionaryKeyCallBacks,
 						  &kCFTypeDictionaryValueCallBacks);
 
-	return CGImageSourceCreateThumbnailAtIndex(src, 0, opts);
+	CGImageRef img = CGImageSourceCreateThumbnailAtIndex(src, i, opts);
+
+	CFRelease(opts);
+	CFRelease(vals[2]);
+	return img;
 }
 
 /* A frame of a video as JPEG, 3 s in, else the first */
@@ -3764,6 +3786,32 @@ struct tile {
 	size_t w, h;
 };
 
+/* The RGBA pixels of img, NULL on failure */
+static uint8_t *kitty_pixels(CGImageRef img, size_t *pw, size_t *ph)
+{
+	const size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
+	const size_t len = w * h * 4;
+	uint8_t *px = calloc(1, len);
+	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
+						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
+
+	if (!ctx) {
+		free(px);
+		return NULL;
+	}
+	CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+
+	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
+		if (p[3] && p[3] != 255)
+			for (int c = 0; c < 3; ++c)
+				p[c] = (uint8_t)MIN(255, p[c] * 255 / p[3]);
+
+	CGContextRelease(ctx);
+	*pw = w;
+	*ph = h;
+	return px;
+}
+
 /* Decode tile i of the array; run on several threads at once */
 static void kitty_render(void *tiles, size_t i)
 {
@@ -3781,29 +3829,80 @@ static void kitty_render(void *tiles, size_t i)
 								   : CGImageSourceCreateWithURL(url, NULL);
 
 		if (src)
-			img = kitty_decode(src, t->pw, t->ph);
+			img = kitty_decode(src, 0, t->pw, t->ph);
 	}
 	if (!img)
 		return;
 
-	const size_t w = CGImageGetWidth(img), h = CGImageGetHeight(img);
-	const size_t len = w * h * 4;
-	uint8_t *px = calloc(1, len);
-	CGContextRef ctx = px ? CGBitmapContextCreate(px, w, h, 8, w * 4, CGColorSpaceCreateWithName(kCGColorSpaceSRGB),
-						      (uint32_t)kCGImageAlphaPremultipliedLast) : NULL;
+	t->px = kitty_pixels(img, &t->w, &t->h);
+}
 
-	if (!ctx)
-		return;
-	CGContextDrawImage(ctx, CGRectMake(0, 0, w, h), img);
+/* A record and its pixels for nnn */
+static void kitty_put(struct kitty_rec *rec, const uint8_t *px)
+{
+	memcpy(rec->magic, KITTY_MAGIC, sizeof(rec->magic));
+	fwrite(rec, sizeof(*rec), 1, stdout);
+	if (rec->len)
+		fwrite(px, 1, rec->len, stdout);
+}
 
-	for (uint8_t *p = px; p < px + len; p += 4) /* kitty wants the alpha not multiplied in */
-		if (p[3] && p[3] != 255)
-			for (int c = 0; c < 3; ++c)
-				p[c] = (uint8_t)MIN(255, p[c] * 255 / p[3]);
+/* Milliseconds frame i of a GIF stays up; as browsers do, 100 for next to none */
+static int kitty_delay(CGImageSourceRef src, size_t i)
+{
+	CFDictionaryRef props = CGImageSourceCopyPropertiesAtIndex(src, i, NULL);
+	CFDictionaryRef gif = props ? CFDictionaryGetValue(props, kCGImagePropertyGIFDictionary) : NULL;
+	CFNumberRef n = gif ? CFDictionaryGetValue(gif, kCGImagePropertyGIFUnclampedDelayTime) : NULL;
+	double sec = 0;
 
-	t->px = px;
-	t->w = w;
-	t->h = h;
+	if (n)
+		CFNumberGetValue(n, kCFNumberDoubleType, &sec);
+	if (props)
+		CFRelease(props);
+	return sec < 0.02 ? 100 : (int)(sec * 1000);
+}
+
+/* The frames after the first of the image just sent, which the terminal then loops */
+static void kitty_animate(CGImageSourceRef src, const struct tile *t)
+{
+	const size_t count = CGImageSourceGetCount(src);
+	struct kitty_rec rec = {0};
+
+	for (size_t i = 1; i < count; ++i) {
+		CGImageRef img = kitty_decode(src, i, t->pw, t->ph);
+		size_t w = 0, h = 0;
+		uint8_t *px = img ? kitty_pixels(img, &w, &h) : NULL;
+
+		if (px && w == t->w && h == t->h) {
+			rec.len = w * h * 4;
+			snprintf(rec.keys, sizeof(rec.keys), "a=f,i=%d,f=32,s=%zu,v=%zu,z=%d,q=2",
+				 KITTY_ANIM_ID, w, h, kitty_delay(src, i));
+			kitty_put(&rec, px);
+		}
+		free(px);
+		if (img)
+			CGImageRelease(img);
+	}
+	rec.len = 0;
+	snprintf(rec.keys, sizeof(rec.keys), "a=a,i=%d,r=1,z=%d,q=2", KITTY_ANIM_ID, kitty_delay(src, 0));
+	kitty_put(&rec, NULL);
+	snprintf(rec.keys, sizeof(rec.keys), "a=a,i=%d,s=3,v=1,q=2", KITTY_ANIM_ID); /* Loop for ever */
+	kitty_put(&rec, NULL);
+}
+
+/* The source of a GIF of one image to animate, NULL to leave it still */
+static CGImageSourceRef kitty_moving(const struct tile *t)
+{
+	static const char * const gifext[] = {"gif"};
+
+	if (!HAS_EXT(t->path, gifext))
+		return NULL;
+
+	CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)t->path, strlen(t->path), FALSE);
+	CGImageSourceRef src = url ? CGImageSourceCreateWithURL(url, NULL) : NULL;
+	const size_t count = src ? CGImageSourceGetCount(src) : 0;
+	const size_t max = kitty_shared() ? KITTY_ANIM_MAX : KITTY_ANIM_DIRECT;
+
+	return count > 1 && count <= max / (t->w * t->h * 4) ? src : NULL;
 }
 
 /* The child: argv is what follows KITTY_IMAGE_ARG */
@@ -3835,8 +3934,7 @@ static int kitty_image(int argc, char **argv)
 		/* Give only the side that limits the fit: the terminal keeps the aspect ratio for the other */
 		const bool wide = t->w * t->ph > t->h * t->pw;
 		struct kitty_rec rec = {.len = t->w * t->h * 4};
-
-		memcpy(rec.magic, KITTY_MAGIC, sizeof(rec.magic));
+		CGImageSourceRef moving = cols ? NULL : kitty_moving(t);
 
 		/* q=2: no replies, they would arrive as key presses */
 		int used = snprintf(rec.keys, sizeof(rec.keys), "a=T,f=32,s=%zu,v=%zu,%c=%d,C=1,q=2",
@@ -3849,9 +3947,12 @@ static int kitty_image(int argc, char **argv)
 			rec.row = 2 + (i / cols * (boxh + 1)) + (y / ch);
 			rec.col = left + (i % cols * (boxw + 1)) + (x / cw);
 			snprintf(rec.keys + used, sizeof(rec.keys) - used, ",X=%d,Y=%d", x % cw, y % ch);
+		} else if (moving) {
+			snprintf(rec.keys + used, sizeof(rec.keys) - used, ",i=%d", KITTY_ANIM_ID);
 		}
-		fwrite(&rec, sizeof(rec), 1, stdout);
-		fwrite(t->px, 1, rec.len, stdout);
+		kitty_put(&rec, t->px);
+		if (moving)
+			kitty_animate(moving, t);
 		drawn = TRUE;
 	}
 	return !fflush(stdout) && drawn ? EXIT_SUCCESS : EXIT_FAILURE;

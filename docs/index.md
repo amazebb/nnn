@@ -44,7 +44,7 @@ On macOS set `NNN_IMAGEIO=1` and `nnn` draws these itself with the system's own 
 | Video, three seconds in | `ffmpeg`, drawn by ImageIO | `ffmpeg` |
 | QOI, X3F, AZW3, AZW, MOBI | `chafa` | `chafa`, plus `exiftool`, `ebook-meta` or `mutool` |
 
-The native drawing decodes folder thumbnails in parallel and shows every one that fits. A file macOS cannot draw is tried again with `chafa`, and terminals without kitty graphics show colored blocks.
+The native drawing decodes folder thumbnails in parallel and shows every one that fits. An animated GIF hovered on its own plays, in terminals that support kitty animation. A file macOS cannot draw is tried again with `chafa`, and terminals without kitty graphics show colored blocks.
 
 ### Everything Else {#other-files}
 
@@ -52,7 +52,7 @@ The native drawing decodes folder thumbnails in parallel and shows every one tha
 | --- | --- |
 | Archives | the names inside, folders in bold |
 | Other binaries | size, type from `file` and a hex dump |
-| Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim. Folders with many images show [thumbnails](man.html#preview-pane) above the list |
+| Folders | folders first in bold, then files. Hidden entries, when shown, are italic and dim. Folders with many images show [thumbnails](man.html#preview-pane) above the list. <kbd>Shift</kbd>+<kbd>Down</kbd>, <kbd>Shift</kbd>+<kbd>Up</kbd> and the wheel scroll them |
 | JSON, plist, Word, audio, SQLite | text from the `.npreview` plugin: a database shows its tables, columns and first rows |
 
 A plugin named `.npreview` gets the first look at every file. A file it prints nothing for falls back to the built-in preview. See the [manual](man.html#preview-pane).

@@ -879,6 +879,7 @@ _______________ + ________________________________ + _________________
  Delete         | No screen flicker                | \fBCHOICE PROMPTS\fR
  Image formats  | P draws SVG, AVIF, JXL and QOI   | \fBPREVIEW PANE\fR
  Thumbnails     | Shift-Up/Down and wheel scroll   | \fBPREVIEW PANE\fR
+ Animated GIF   | Plays with NNN_IMAGEIO=1         | \fBPREVIEW PANE\fR
  Native images  | NNN_IMAGEIO=1 skips chafa (macOS)| \fBPREVIEW PANE\fR
  Plugin prompt  | ; opens the list of plugins      | \fBKEYBINDS\fR
  Popups         | Rounded help, stats, confirms    | \fBFLOATING WINDOWS\fR
@@ -990,7 +991,7 @@ the pane then says so in red on its bottom line.
 The listing keeps what its longest name needs and the pane gets the rest, 25 to 80% of the screen;
 \fBNNN_SPLITFIT=0\fR splits it evenly.
 .Pp
-The last 10 images drawn are kept in memory until \fBP\fR is turned off; \fBNNN_IMGCACHE=0\fR
+The last 10 images drawn, of up to 32 MB each, are kept in memory until \fBP\fR is turned off; \fBNNN_IMGCACHE=0\fR
 runs \fBchafa\fR every time.
 .Pp
 On macOS \fBNNN_IMAGEIO=1\fR makes \fBnnn\fR draw with the system's own libraries, in kitty, Ghostty, WezTerm
@@ -998,7 +999,9 @@ and Rex outside tmux. Local kitty, Ghostty and Rex get the pixels through shared
 sessions in the escape sequences. It reads PNG, JPEG, GIF, BMP, TIFF, WebP, AVIF and JPEG XL, and asks Quick Look for camera
 RAW, HEIC, SVG, PDF pages and EPUB covers. Video frames still need \fBffmpeg\fR. An EPUB kept as a folder, as
 Apple Books does, shows its cover and counts as an image in thumbnails. A file that cannot be drawn this way
-is tried again with \fBchafa\fR. QOI, X3F and the other book formats are still drawn with \fBchafa\fR, as is a
+is tried again with \fBchafa\fR. An animated GIF hovered on its own plays in terminals that support kitty
+animation, and shows its first frame when its frames take over 128 MB, or 16 MB over SSH and in WezTerm.
+QOI, X3F and the other book formats are still drawn with \fBchafa\fR, as is a
 whole thumbnail grid that holds one of them.
 .Sh UNITS
 The minimum file size unit is byte (B). The rest are K, M, G, T, P, E, Z, Y
